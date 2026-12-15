@@ -39,19 +39,23 @@ concurrency:
   group: app-store
   cancel-in-progress: false
 
+env:
+  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+  APP_REVIEW_PHONE: ${{ secrets.APP_REVIEW_PHONE }}
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  FASTLANE_HIDE_CHANGELOG: '1'
+  FASTLANE_OPT_OUT_USAGE: '1'
+
 jobs:
-  app-store:
+  # Só a compilação precisa de um Mac. A ficha e o envio para revisão correm em Linux,
+  # que tem sempre máquinas livres (os Macs arm64 do GitHub às vezes não estão disponíveis).
+  build:
+    if: inputs.enviar_build
     runs-on: macos-26
     timeout-minutes: 60
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APP_REVIEW_PHONE: ${{ secrets.APP_REVIEW_PHONE }}
-      FASTLANE_SKIP_UPDATE_CHECK: '1'
-      FASTLANE_HIDE_CHANGELOG: '1'
-      FASTLANE_OPT_OUT_USAGE: '1'
     steps:
       - name: Confirmar segredos
         run: |
@@ -76,17 +80,32 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
       - name: Compilar a web e copiar para o iOS
-        if: inputs.enviar_build
         run: |
           npm ci
           npm run build
           npx cap sync ios
       - name: Enviar para o TestFlight
-        if: inputs.enviar_build
         working-directory: ios
         run: fastlane ios enviar
+
+  ficha:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' && (inputs.preencher_ficha || inputs.enviar_para_revisao) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Confirmar segredos
+        run: |
+          for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID APP_REVIEW_PHONE; do
+            if [ -z "${!s}" ]; then echo "::error::Falta o segredo $s (ver store/README.md)"; exit 1; fi
+          done
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - name: Instalar fastlane
+        run: gem install fastlane --no-document
       - name: Preencher a ficha da versão
-        if: ${{ !cancelled() && (inputs.preencher_ficha || inputs.enviar_para_revisao) }}
         working-directory: ios
         env:
           SUBMETER: ${{ inputs.enviar_para_revisao && '1' || '' }}
