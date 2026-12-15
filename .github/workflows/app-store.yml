@@ -1,0 +1,78 @@
+name: App Store (enviar e preencher a ficha)
+
+# Corre só à mão: Actions › "App Store" › Run workflow.
+# - "enviar_build": compila o iPhone num Mac do GitHub, assina e envia para o TestFlight
+#   (o número do build sobe sozinho). Leva uns 20-30 minutos.
+# - "preencher_ficha": copia os textos PT/EN, URLs, capturas, categorias e notas para a revisão
+#   (ios/fastlane/metadata e ios/fastlane/screenshots) para a versão no App Store Connect.
+# Nunca envia para revisão: isso faz-se no App Store Connect, com "Adicionar para revisão".
+#
+# Segredos (Settings › Secrets and variables › Actions): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8
+# (chave da API do App Store Connect, acesso Admin), APPLE_TEAM_ID e, opcional, APP_REVIEW_PHONE.
+
+on:
+  workflow_dispatch:
+    inputs:
+      enviar_build:
+        description: Compilar e enviar um build novo para o TestFlight
+        type: boolean
+        default: true
+      preencher_ficha:
+        description: Preencher textos, capturas e notas da versão
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store
+  cancel-in-progress: false
+
+jobs:
+  app-store:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_REVIEW_PHONE: ${{ secrets.APP_REVIEW_PHONE }}
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
+      FASTLANE_HIDE_CHANGELOG: '1'
+      FASTLANE_OPT_OUT_USAGE: '1'
+    steps:
+      - name: Confirmar segredos
+        run: |
+          for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            if [ -z "${!s}" ]; then echo "::error::Falta o segredo $s (ver store/README.md)"; exit 1; fi
+          done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Instalar fastlane
+        run: gem install fastlane --no-document
+      - name: Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Compilar a web e copiar para o iOS
+        if: inputs.enviar_build
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+      - name: Enviar para o TestFlight
+        if: inputs.enviar_build
+        working-directory: ios
+        run: fastlane ios enviar
+      - name: Preencher a ficha da versão
+        if: inputs.preencher_ficha
+        working-directory: ios
+        run: fastlane ios ficha

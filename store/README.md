@@ -59,6 +59,21 @@ npm run cap:ios         # idem para o Xcode
 4. Escolher "Any iOS Device (arm64)", depois Product › Archive › Distribute App › App Store Connect › Upload.
 5. No App Store Connect a versão aparece em TestFlight em ~15 minutos.
 
+### iOS: enviar a partir do GitHub (sem Mac)
+
+O workflow **App Store** (`.github/workflows/app-store.yml`, só à mão) compila num Mac do GitHub, assina
+e envia para o TestFlight, e preenche a ficha da versão. Não precisa de Xcode local nem de iPhone registado.
+
+1. Uma vez: App Store Connect › Utilizadores e acesso › Integrações › App Store Connect API › chave de
+   equipa com acesso **Admin**. Segredos no GitHub: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (conteúdo do
+   .p8), `APPLE_TEAM_ID` e, opcional, `APP_REVIEW_PHONE` (telefone para a equipa de revisão, formato +351…).
+2. Actions › App Store › Run workflow. "enviar_build" e "preencher_ficha" podem correr juntos ou à parte.
+3. Cada envio cria um certificado de distribuição temporário e revoga-o no fim (as apps enviadas não são afetadas).
+4. Os textos estão em `ios/fastlane/metadata/<pt-PT|en-US>/` e as capturas em `ios/fastlane/screenshots/`
+   (JPEG 1290×2796, a partir de `npm run capturas`). Ao mudar `store/ficha-loja.md`, mudar também aqui.
+5. Fica à mão no App Store Connect: Privacidade da app, classificação etária, preço e disponibilidade,
+   escolher o build na versão e "Adicionar para revisão".
+
 ## Atualizações
 
 A app nativa leva a web **dentro** dela. Uma mudança no main publica o casulo.space automaticamente,

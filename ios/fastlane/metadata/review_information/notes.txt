@@ -1,0 +1,11 @@
+Casulo is a support app for trans and non-binary people, built in Portugal. There is no account: tap "I'm a trans person" (or "I support someone trans"), then follow the short setup.
+
+Native features: local notifications for medication/test reminders (scheduled on device, no server), alternate app icon chosen by the user in Settings (UIApplication.setAlternateIconName, the system alert is shown), privacy screen in the app switcher, share sheet for exported letters, backups and calendar files, camera to scan a QR code when moving data between devices, location only when the user presses SOS (it opens the Messages composer with the location; nothing is sent automatically) or to show nearby safe places, calendar read access only when the user taps "From my phone calendar" in Health › My treatment › Appointments (upcoming events are listed on the device, the user picks which to copy into the app, nothing is uploaded), microphone only for voice training (pitch is analysed on the device and never recorded). The Reminders purpose strings exist only because the calendar library links EventKit; the app never requests Reminders access. All personal data is encrypted on device with AES-256; we have no server copy.
+
+User-generated content (guideline 1.2): before the first post, users must accept the terms (https://casulo.space/termos/) with zero tolerance for objectionable content. Every post goes through an automatic filter and doubtful content is held for human moderation. Every story, reply and comment has "Report" and "Block". Reports are reviewed within 24 hours and the content and its author are removed. Contact: privacidade@casulo.space.
+
+Optional "private mode" (Settings, off by default): a quick-exit button that locks the app and opens a weather website in Safari. It is a standard safety feature for people at risk at home, documented in the app and on the support page; nothing is hidden from the user or from review.
+
+Medical information (guideline 1.4.1): the app gives general, dated information with sources (Portuguese health service, legislation) and always tells users to decide with health professionals. It does not diagnose, prescribe or calculate doses.
+
+To test the community, go to Community › Stories, open any story and use Report or Block, or tap "Share" to post (posts appear after the filter or moderation).

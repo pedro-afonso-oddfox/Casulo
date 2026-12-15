@@ -19,3 +19,6 @@ public/suporte/
 # Capturas para as lojas: geradas por npm run capturas (cópia na pasta partilhada do projeto)
 store/capturas/
 *.whl
+ios/build/
+ios/fastlane/report.xml
+ios/fastlane/README.md
