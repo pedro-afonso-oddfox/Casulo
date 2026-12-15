@@ -71,8 +71,10 @@ e envia para o TestFlight, e preenche a ficha da versão. Não precisa de Xcode 
 3. Cada envio cria um certificado de distribuição temporário e revoga-o no fim (as apps enviadas não são afetadas).
 4. Os textos estão em `ios/fastlane/metadata/<pt-PT|en-US>/` e as capturas em `ios/fastlane/screenshots/`
    (JPEG 1290×2796, a partir de `npm run capturas`). Ao mudar `store/ficha-loja.md`, mudar também aqui.
-5. Fica à mão no App Store Connect: Privacidade da app, classificação etária, preço e disponibilidade,
-   escolher o build na versão e "Adicionar para revisão".
+5. Fica à mão no App Store Connect, uma vez: Privacidade da app, classificação etária, preço e
+   disponibilidade. Depois disso, "enviar_para_revisao" escolhe o build mais recente e envia para a
+   revisão; com "publicar_logo" a app sai na loja mal seja aprovada.
+6. O workflow usa o Xcode final mais recente do runner. Desde abril de 2027 a Apple exige o Xcode 27.
 
 ## Atualizações
 
