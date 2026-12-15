@@ -1,0 +1,131 @@
+# Envio do Casulo para a App Store a partir do GitHub (workflow "App Store").
+# Usa só a chave da API do App Store Connect (segredos ASC_*), sem Apple ID nem iPhone registado.
+#
+#   fastlane ios enviar  compila, assina com um certificado de distribuição temporário,
+#                        envia o build para o TestFlight e revoga o certificado no fim.
+#   fastlane ios ficha   preenche a ficha da versão (textos PT/EN, URLs, capturas, categorias,
+#                        informação para a revisão). Não envia para revisão.
+#
+# Correr a partir da pasta ios/. Ver store/README.md.
+
+default_platform(:ios)
+
+APP_ID = "space.casulo.app"
+PROJECT = "App/App.xcodeproj"
+
+platform :ios do
+  def chave_api
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_P8"),
+      duration: 1200,
+      in_house: false
+    )
+  end
+
+  desc "Compila, assina e envia um build novo para o TestFlight"
+  lane :enviar do
+    chave = chave_api
+    setup_ci # porta-chaves temporário, apagado com a máquina
+
+    # Número do build: sempre um acima do último que a Apple tem.
+    ultimo = latest_testflight_build_number(api_key: chave, app_identifier: APP_ID, initial_build_number: 0)
+    increment_build_number(xcodeproj: PROJECT, build_number: ultimo + 1)
+
+    # Certificado de distribuição novo, só para esta execução (a chave privada nunca sai da máquina).
+    get_certificates(
+      api_key: chave,
+      development: false,
+      generate_apple_certs: true,
+      force: true,
+      keychain_path: File.expand_path("~/Library/Keychains/fastlane_tmp_keychain-db"),
+      keychain_password: "",
+      output_path: "build/cert"
+    )
+    cert_id = lane_context[SharedValues::CERT_CERTIFICATE_ID]
+
+    begin
+      # Perfil "App Store" com esse certificado. Não precisa de aparelhos registados.
+      get_provisioning_profile(
+        api_key: chave,
+        app_identifier: APP_ID,
+        cert_id: cert_id,
+        force: true,
+        profile_name: "Casulo App Store (GitHub)",
+        output_path: "build/perfil"
+      )
+
+      update_code_signing_settings(
+        path: PROJECT,
+        targets: ["App"],
+        build_configurations: ["Release"],
+        use_automatic_signing: false,
+        team_id: ENV.fetch("APPLE_TEAM_ID"),
+        bundle_identifier: APP_ID,
+        code_sign_identity: "Apple Distribution",
+        profile_name: lane_context[SharedValues::SIGH_NAME]
+      )
+
+      build_app(
+        project: PROJECT,
+        scheme: "App",
+        configuration: "Release",
+        export_method: "app-store",
+        export_team_id: ENV.fetch("APPLE_TEAM_ID"),
+        export_options: {
+          provisioningProfiles: { APP_ID => lane_context[SharedValues::SIGH_NAME] }
+        },
+        output_directory: "build",
+        output_name: "Casulo.ipa",
+        clean: true
+      )
+
+      upload_to_testflight(
+        api_key: chave,
+        ipa: "build/Casulo.ipa",
+        skip_waiting_for_build_processing: true
+      )
+    ensure
+      # Revogar o certificado temporário. As apps já enviadas não são afetadas
+      # (a Apple volta a assiná-las), e assim nunca se chega ao limite de certificados.
+      if cert_id
+        begin
+          Spaceship::ConnectAPI::Certificate.get(certificate_id: cert_id)&.delete!
+          UI.message("Certificado temporário revogado.")
+        rescue => e
+          UI.important("Não consegui revogar o certificado #{cert_id}: #{e.message}. Revoga-o em developer.apple.com › Certificates.")
+        end
+      end
+    end
+  end
+
+  desc "Preenche a ficha da versão no App Store Connect (sem enviar para revisão)"
+  lane :ficha do
+    chave = chave_api
+    revisao = {
+      "first_name" => "Pedro",
+      "last_name" => "De Oliveira",
+      "email_address" => "privacidade@casulo.space",
+      "demo_required" => false,
+      "notes" => File.read("metadata/review_information/notes.txt")
+    }
+    revisao["phone_number"] = ENV["APP_REVIEW_PHONE"] unless ENV["APP_REVIEW_PHONE"].to_s.empty?
+
+    deliver(
+      api_key: chave,
+      app_identifier: APP_ID,
+      app_version: ENV.fetch("APP_VERSION", "1.0.0"),
+      metadata_path: "./fastlane/metadata",
+      screenshots_path: "./fastlane/screenshots",
+      overwrite_screenshots: true,
+      skip_binary_upload: true,
+      skip_app_version_update: false,
+      submit_for_review: false,
+      automatic_release: false,
+      run_precheck_before_submit: false,
+      app_review_information: revisao,
+      force: true
+    )
+  end
+end
