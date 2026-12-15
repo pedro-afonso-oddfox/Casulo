@@ -1,0 +1,41 @@
+Casulo supports trans and non-binary people, and those who support them, day to day: changing your name and documents, understanding your healthcare journey, keeping memories and asking for help when you need it. It was built for Portugal first and already includes information for other countries.
+
+DOCUMENTS AND RIGHTS
+• A step-by-step guide to changing your name and gender marker, with what to bring, where to go and what it costs.
+• A checklist of organisations to update afterwards (bank, social security, tax office, university, phone provider…) and ready-to-send request letters.
+• Your rights at work, at school and in healthcare, with dated sources and complaint templates.
+
+HEALTH
+• The public health pathway explained: appointments, reports, hormones and surgery, and what to expect at each stage.
+• Professionals and pathway stages rated by the community ("did they use my name?").
+• Screening reminders based on the organs you have, not the sex on your record.
+• Appointment preparation and a summary to take to your doctor.
+• Bring in appointments and tests from your phone calendar or from health service text messages. Read on your device, nothing is sent.
+
+JOURNAL AND REMINDERS
+• A private journal with encrypted photos, euphoria moments and a timeline.
+• Reminders for hormones, blood tests and appointments, scheduled on your phone.
+• An effects log to show your care team.
+• Name practice: see and hear your name and pronouns in everyday situations.
+• Voice training: sound is analysed on your phone and never recorded.
+
+YOUR WAY
+• Home shortcuts that learn what you use most, which you can pin or turn off.
+• Colour styles inspired by the trans flag.
+
+SAFETY AND COMMUNITY
+• SOS button: sends your location to trusted contacts and calls emergency services.
+• A map of safe places, with details on gender-neutral toilets and changing rooms.
+• Stories, questions and answers, an events calendar and peer mentoring, all moderated.
+• Helplines and organisations.
+• A space for family, friends, colleagues and teachers to learn how to support.
+
+PRIVACY FIRST
+• No account. Works offline.
+• Everything you record is encrypted (AES-256) on this device. We have no access to it.
+• Passcode, auto-lock and a hidden screen when you switch apps.
+• Optional discreet icon and neutral notification text.
+• Only what you choose to share with the community leaves your phone, with no name and no stored IP address.
+• No ads, no analytics, no trackers.
+
+Casulo provides general information and does not replace health professionals or legal advice. In an emergency, call your local emergency number.
