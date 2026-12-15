@@ -1,0 +1,116 @@
+name: Google Play
+
+# Corre só à mão: Actions › "Google Play" › Run workflow.
+# - Compila o .aab assinado com a chave de upload. O versionCode sobe sozinho (último no Google Play + 1).
+#   O .aab fica também em "Artifacts" na página da execução (para o 1.º envio, que a Google obriga a
+#   fazer à mão na Play Console).
+# - "faixa": para onde vai o .aab. internal = teste interno (até 100 pessoas, sem revisão demorada);
+#   alpha = teste fechado (o que conta para os 12 testadores × 14 dias das contas pessoais novas);
+#   production = produção (só depois de a Google dar acesso). "nenhuma" = só compilar.
+# - "preencher_ficha": envia textos PT/EN, ícone, imagem de destaque e capturas
+#   (android/fastlane/metadata/android).
+#
+# Segredos (Settings › Secrets and variables › Actions):
+#   ANDROID_KEYSTORE_B64       chave de upload (.jks) em base64
+#   ANDROID_KEYSTORE_PASSWORD  palavra-passe da chave (alias "casulo")
+#   PLAY_SERVICE_ACCOUNT_JSON  conta de serviço com acesso à app na Play Console (para enviar)
+
+on:
+  workflow_dispatch:
+    inputs:
+      faixa:
+        description: Para onde enviar o .aab
+        type: choice
+        options: [internal, alpha, production, nenhuma]
+        default: internal
+      preencher_ficha:
+        description: Enviar textos, ícone, destaque e capturas da ficha
+        type: boolean
+        default: false
+      version_code:
+        description: versionCode à mão (vazio = automático)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+jobs:
+  google-play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
+      FASTLANE_HIDE_CHANGELOG: '1'
+      FASTLANE_OPT_OUT_USAGE: '1'
+    steps:
+      - name: Confirmar segredos
+        env:
+          FAIXA: ${{ inputs.faixa }}
+          FICHA: ${{ inputs.preencher_ficha }}
+        run: |
+          for s in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD; do
+            if [ -z "${!s}" ]; then echo "::error::Falta o segredo $s (ver store/README.md)"; exit 1; fi
+          done
+          if { [ "$FAIXA" != nenhuma ] || [ "$FICHA" = true ]; } && [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::Falta o segredo PLAY_SERVICE_ACCOUNT_JSON para enviar para o Google Play (ou escolhe a faixa \"nenhuma\")"; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - name: Instalar fastlane
+        run: gem install fastlane --no-document
+      - name: Compilar a web e copiar para o Android
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+      - name: Preparar a chave de upload
+        working-directory: android
+        run: |
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > casulo-upload.jks
+          {
+            echo "storeFile=../casulo-upload.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=casulo"
+            echo "keyPassword=$ANDROID_KEYSTORE_PASSWORD"
+          } > keystore.properties
+      - name: Compilar o .aab assinado
+        id: compilar
+        working-directory: android
+        run: fastlane android compilar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: casulo-google-play-${{ steps.compilar.outputs.version_code }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 7
+      - name: Enviar para o Google Play
+        if: inputs.faixa != 'nenhuma'
+        working-directory: android
+        env:
+          FAIXA: ${{ inputs.faixa }}
+        run: fastlane android enviar
+      - name: Preencher a ficha da loja
+        if: ${{ !cancelled() && inputs.preencher_ficha }}
+        working-directory: android
+        run: fastlane android ficha
+      - name: Apagar a chave da máquina
+        if: always()
+        run: rm -f android/casulo-upload.jks android/keystore.properties

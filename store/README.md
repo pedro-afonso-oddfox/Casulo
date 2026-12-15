@@ -18,6 +18,8 @@ A PWA em casulo.space continua igual: as lojas são mais uma forma de instalar.
 | `store/pagamentos.md` | O que se pode vender e onde |
 | `store/checklist-pedro.md` | O que só o Pedro pode fazer |
 | `.github/workflows/apps-nativas.yml` | Verifica que as duas apps compilam e deixa um APK de teste |
+| `.github/workflows/google-play.yml`, `android/fastlane/` | Compila, assina e envia para o Google Play; ficha PT/EN e capturas |
+| `.github/workflows/app-store.yml`, `ios/fastlane/` | Compila, assina e envia para a App Store; ficha PT/EN e capturas |
 
 ## Decisões tomadas
 
@@ -50,6 +52,26 @@ npm run cap:ios         # idem para o Xcode
 2. Subir `versionCode` (e `versionName`) em `android/app/build.gradle`.
 3. `npm run android:aab` → `android/app/build/outputs/bundle/release/app-release.aab`.
 4. Carregar o .aab na Play Console (Teste fechado primeiro, ver checklist). Aceitar a "Assinatura de apps do Google Play".
+
+### Android: enviar a partir do GitHub (sem Android Studio)
+
+O workflow **Google Play** (`.github/workflows/google-play.yml`, só à mão) compila num servidor do GitHub,
+assina com a chave de upload, envia para uma faixa da Play Console e preenche a ficha.
+
+1. Uma vez, segredos no GitHub: `ANDROID_KEYSTORE_B64` (o .jks em base64), `ANDROID_KEYSTORE_PASSWORD`
+   (alias `casulo`) e `PLAY_SERVICE_ACCOUNT_JSON` (conta de serviço do Google Cloud com a
+   "Google Play Android Developer API" ativa, convidada em Play Console › Utilizadores e autorizações
+   com acesso à app: ver versões, gerir versões de teste e de produção, editar a ficha).
+2. **O primeiro .aab tem de ir à mão** (a API da Google não aceita apps sem nenhum envio): correr com
+   faixa "nenhuma", descarregar o .aab em Artifacts e carregá-lo em Play Console › Teste › Teste interno.
+   Aceitar aí a "Assinatura de apps do Google Play".
+3. Depois: faixa `internal` (teste interno), `alpha` (teste fechado) ou `production`. O versionCode sobe
+   sozinho. Enquanto a app nunca saiu em nenhuma faixa, a versão fica em rascunho e lança-se à mão.
+4. "preencher_ficha" envia `android/fastlane/metadata/android/<pt-PT|en-US>/` (título, descrições,
+   ícone, destaque e capturas JPEG 1080×1920). Ao mudar `store/ficha-loja.md`, mudar também aqui.
+5. Fica à mão na Play Console: Conteúdo da app (privacidade, segurança dos dados, público-alvo,
+   classificação, apps de saúde) e países. Respostas em `store/questionarios.md`.
+6. Contas pessoais novas: teste fechado com 12+ pessoas durante 14 dias seguidos antes da produção.
 
 ### iOS: enviar para a App Store
 

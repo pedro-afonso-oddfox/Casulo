@@ -1,0 +1,82 @@
+# Envio do Casulo para o Google Play a partir do GitHub (workflow "Google Play").
+# Usa a chave de upload (segredos ANDROID_*) e uma conta de serviço da Play Console
+# (segredo PLAY_SERVICE_ACCOUNT_JSON). Ver store/README.md.
+#
+#   fastlane android compilar  compila o .aab assinado, com versionCode = último no Google Play + 1
+#   fastlane android enviar    envia o .aab para a faixa FAIXA (internal, alpha = teste fechado, production)
+#   fastlane android ficha     envia textos PT/EN, ícone, destaque e capturas (fastlane/metadata/android)
+#
+# Correr a partir da pasta android/.
+
+default_platform(:android)
+
+PACOTE = "space.casulo.app"
+FAIXAS = %w[internal alpha beta production].freeze
+AAB = "app/build/outputs/bundle/release/app-release.aab"
+
+platform :android do
+  def com_conta_de_servico?
+    !ENV["PLAY_SERVICE_ACCOUNT_JSON"].to_s.empty?
+  end
+
+  # Maior versionCode que o Google Play já tem, em qualquer faixa (0 se ainda não há nenhum).
+  def ultimo_version_code
+    return 0 unless com_conta_de_servico?
+    FAIXAS.flat_map do |faixa|
+      google_play_track_version_codes(package_name: PACOTE, track: faixa)
+    rescue => e
+      UI.message("Faixa #{faixa}: #{e.message.lines.first}")
+      []
+    end.map(&:to_i).max.to_i
+  end
+
+  desc "Compila o .aab assinado para o Google Play"
+  lane :compilar do
+    codigo = ENV["VERSION_CODE"].to_s.empty? ? ultimo_version_code + 1 : ENV["VERSION_CODE"].to_i
+    UI.success("versionCode #{codigo}")
+    gradle(
+      task: "bundle",
+      build_type: "Release",
+      properties: { "versionCode" => codigo },
+      flags: "--no-daemon"
+    )
+    sh("echo 'version_code=#{codigo}' >> \"$GITHUB_OUTPUT\"") if ENV["GITHUB_OUTPUT"]
+  end
+
+  desc "Envia o .aab para a faixa FAIXA"
+  lane :enviar do
+    faixa = ENV.fetch("FAIXA", "internal")
+    opcoes = {
+      package_name: PACOTE,
+      track: faixa,
+      aab: AAB,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: false,
+      metadata_path: "./fastlane/metadata/android",
+      release_status: "completed"
+    }
+    begin
+      upload_to_play_store(opcoes)
+    rescue => e
+      # Enquanto a app nunca foi publicada em nenhuma faixa, a Google só aceita versões em rascunho:
+      # fica em Play Console › Teste › <faixa>, à espera de "Rever versão" › "Iniciar implementação".
+      raise unless e.message =~ /draft app/i
+      UI.important("App ainda em rascunho na Play Console: envio como rascunho. Falta lançar a versão à mão.")
+      upload_to_play_store(opcoes.merge(release_status: "draft"))
+    end
+  end
+
+  desc "Envia textos, ícone, destaque e capturas da ficha da loja"
+  lane :ficha do
+    upload_to_play_store(
+      package_name: PACOTE,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_changelogs: true,
+      metadata_path: "./fastlane/metadata/android",
+      sync_image_upload: true
+    )
+  end
+end

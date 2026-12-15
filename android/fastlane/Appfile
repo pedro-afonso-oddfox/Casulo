@@ -1,0 +1,2 @@
+package_name("space.casulo.app")
+json_key_data_raw(ENV["PLAY_SERVICE_ACCOUNT_JSON"]) unless ENV["PLAY_SERVICE_ACCOUNT_JSON"].to_s.empty?
