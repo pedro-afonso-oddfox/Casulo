@@ -4,7 +4,8 @@
 #   fastlane ios enviar  compila, assina com um certificado de distribuição temporário,
 #                        envia o build para o TestFlight e revoga o certificado no fim.
 #   fastlane ios ficha   preenche a ficha da versão (textos PT/EN, URLs, capturas, categorias,
-#                        informação para a revisão). Não envia para revisão.
+#                        informação para a revisão). Com SUBMETER=1 envia para revisão e,
+#                        com PUBLICAR_LOGO=1, a app sai na loja mal seja aprovada.
 #
 # Correr a partir da pasta ios/. Ver store/README.md.
 
@@ -100,7 +101,7 @@ platform :ios do
     end
   end
 
-  desc "Preenche a ficha da versão no App Store Connect (sem enviar para revisão)"
+  desc "Preenche a ficha da versão e, com SUBMETER=1, envia-a para revisão"
   lane :ficha do
     chave = chave_api
     revisao = {
@@ -121,8 +122,17 @@ platform :ios do
       overwrite_screenshots: true,
       skip_binary_upload: true,
       skip_app_version_update: false,
-      submit_for_review: false,
-      automatic_release: false,
+      submit_for_review: ENV["SUBMETER"] == "1",
+      # Escolhe o build mais recente desta versão no App Store Connect.
+      build_number: ENV["SUBMETER"] == "1" ? "latest" : nil,
+      automatic_release: ENV["PUBLICAR_LOGO"] == "1",
+      submission_information: {
+        add_id_info_uses_idfa: false,
+        export_compliance_uses_encryption: false,
+        # Mostra dados de terceiros com autorização (TransParente, ILGA World, mapas OpenStreetMap).
+        content_rights_contains_third_party_content: true,
+        content_rights_has_rights: true
+      },
       run_precheck_before_submit: false,
       app_review_information: revisao,
       force: true

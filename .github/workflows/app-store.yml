@@ -1,11 +1,13 @@
-name: App Store (enviar e preencher a ficha)
+name: App Store
 
 # Corre só à mão: Actions › "App Store" › Run workflow.
 # - "enviar_build": compila o iPhone num Mac do GitHub, assina e envia para o TestFlight
 #   (o número do build sobe sozinho). Leva uns 20-30 minutos.
 # - "preencher_ficha": copia os textos PT/EN, URLs, capturas, categorias e notas para a revisão
 #   (ios/fastlane/metadata e ios/fastlane/screenshots) para a versão no App Store Connect.
-# Nunca envia para revisão: isso faz-se no App Store Connect, com "Adicionar para revisão".
+# - "enviar_para_revisao": depois de preencher a ficha, envia a versão para a revisão da Apple com o
+#   build mais recente. Só funciona com a privacidade da app, a classificação etária e o preço já
+#   preenchidos à mão no App Store Connect. Com "publicar_logo", a app sai na loja mal seja aprovada.
 #
 # Segredos (Settings › Secrets and variables › Actions): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8
 # (chave da API do App Store Connect, acesso Admin), APPLE_TEAM_ID e, opcional, APP_REVIEW_PHONE.
@@ -19,6 +21,14 @@ on:
         default: true
       preencher_ficha:
         description: Preencher textos, capturas e notas da versão
+        type: boolean
+        default: true
+      enviar_para_revisao:
+        description: Enviar para a revisão da Apple (com o build mais recente)
+        type: boolean
+        default: false
+      publicar_logo:
+        description: Publicar na loja mal a Apple aprove
         type: boolean
         default: true
 
@@ -58,9 +68,12 @@ jobs:
           ruby-version: '3.4'
       - name: Instalar fastlane
         run: gem install fastlane --no-document
-      - name: Xcode 26
+      - name: Xcode mais recente (versão final, sem betas)
+        # A Apple só aceita builds de Xcode final. A partir de abril de 2027 exige o Xcode 27:
+        # quando o GitHub o instalar, este passo passa a usá-lo sozinho.
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcode="$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)"
+          sudo xcode-select -s "$xcode"
           xcodebuild -version
       - name: Compilar a web e copiar para o iOS
         if: inputs.enviar_build
@@ -73,6 +86,9 @@ jobs:
         working-directory: ios
         run: fastlane ios enviar
       - name: Preencher a ficha da versão
-        if: ${{ !cancelled() && inputs.preencher_ficha }}
+        if: ${{ !cancelled() && (inputs.preencher_ficha || inputs.enviar_para_revisao) }}
         working-directory: ios
+        env:
+          SUBMETER: ${{ inputs.enviar_para_revisao && '1' || '' }}
+          PUBLICAR_LOGO: ${{ inputs.publicar_logo && '1' || '' }}
         run: fastlane ios ficha
