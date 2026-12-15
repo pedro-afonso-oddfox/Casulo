@@ -52,7 +52,7 @@ platform :ios do
         app_identifier: APP_ID,
         cert_id: cert_id,
         force: true,
-        profile_name: "Casulo App Store (GitHub)",
+        provisioning_name: "Casulo App Store (GitHub)",
         output_path: "build/perfil"
       )
 
