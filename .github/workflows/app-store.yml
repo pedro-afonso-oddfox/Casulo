@@ -55,7 +55,7 @@ jobs:
           cache: npm
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.3'
+          ruby-version: '3.4'
       - name: Instalar fastlane
         run: gem install fastlane --no-document
       - name: Xcode 26
@@ -73,6 +73,6 @@ jobs:
         working-directory: ios
         run: fastlane ios enviar
       - name: Preencher a ficha da versão
-        if: inputs.preencher_ficha
+        if: ${{ !cancelled() && inputs.preencher_ficha }}
         working-directory: ios
         run: fastlane ios ficha
