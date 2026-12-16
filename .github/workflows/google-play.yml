@@ -87,7 +87,7 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_B64" | base64 -d > casulo-upload.jks
           {
-            echo "storeFile=../casulo-upload.jks"
+            echo "storeFile=casulo-upload.jks"  # relativo a android/ (rootProject)
             echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
             echo "keyAlias=casulo"
             echo "keyPassword=$ANDROID_KEYSTORE_PASSWORD"
