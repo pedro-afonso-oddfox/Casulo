@@ -9,6 +9,7 @@ import { PalettePicker, ThemePicker } from '../components/ThemePicker'
 import { useFeatures } from '../components/Shortcuts'
 import { learned } from '../lib/shortcuts'
 import { CasuloLogo } from '../components/CasuloLogo'
+import { OddfoxFox, oddfoxUrl } from '../components/OddfoxFox'
 import { Seg, useToast } from '../components/ui'
 import { BackupCard } from './DataCare'
 import { pronounOptions } from './Onboarding'
@@ -145,6 +146,11 @@ export function Settings() {
           <CasuloLogo size={36} />
           <p className="xs muted" style={{ textAlign: 'center' }}><b>Casulo</b> · {tr('Versão 0.1 · feito com a comunidade')}</p>
         </div>
+        <a href={oddfoxUrl()} target="_blank" rel="noopener noreferrer" className="item card flat" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <OddfoxFox size={32} />
+          <div className="grow"><b className="small">{tr('Feito com cuidado pela Oddfox.')}</b><p className="xs muted">{tr('Tens uma ideia de app? Fala connosco.')}</p></div>
+          <Icon name="external" size={16} />
+        </a>
       </div>
     </>
   )
