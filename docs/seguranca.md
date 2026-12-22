@@ -11,6 +11,10 @@ moderado e o mínimo possível.
   embrulhada pelo código e pelo código de recuperação com PBKDF2-SHA256 de 600 000 iterações
   (valor da OWASP). Cofres antigos (310 000) passam ao valor novo na primeira entrada.
 - Tentativas erradas atrasam as seguintes (30 s, 60 s, 120 s…); bloqueio automático ao sair da app.
+- Código com 6 a 12 algarismos ou palavra-passe com letras (8+ caracteres; o comprimento não é guardado).
+- Opcional: apagar tudo após 10 códigos errados seguidos (código ou recuperação; a biometria não conta).
+- Opcional: código de coação. Abre um Casulo vazio sem gravar nada (os dados verdadeiros ficam intactos)
+  ou apaga tudo em silêncio e recomeça com esse código. Só se guarda uma verificação cifrada, nunca o código.
 - Impressão digital / rosto: no site, passkey com PRF (WebAuthn). Nas apps das lojas, um segredo
   aleatório de 32 bytes na Keychain (iOS: `biometryCurrentSet` + `WhenPasscodeSetThisDeviceOnly`,
   nunca vai para o iCloud) ou no Keystore (Android: biometria forte a cada leitura, ligada à cifra).

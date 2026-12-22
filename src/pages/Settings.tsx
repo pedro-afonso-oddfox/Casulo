@@ -20,11 +20,29 @@ import { newAuthorId } from '../lib/types'
 import { dataSaverMode, setDataSaverMode, systemWantsSaving, type DataSaverMode } from '../lib/dataSaver'
 import { passkeySupported, prfSupported } from '../lib/passkey'
 import { isNativeApp, nativeBiometric, type BiometricKind } from '../lib/biometric'
-import { BIO_MAX_DAYS } from '../lib/storage'
+import { BIO_MAX_DAYS, PIN_LIMITS, WIPE_AFTER, clearDuress, codeSettings, setDuress, setWipeAfter, validPin, type PinKind } from '../lib/storage'
 
 export function Settings() {
-  const { vault, update, mode, setPin, removePin, lock, wipe, hasRecovery } = useVault()
+  const { vault, update, mode, setPin, removePin, lock, wipe, hasRecovery, pinKind } = useVault()
   const [changing, setChanging] = useState(false)
+  // Tipo do código a criar: algarismos (por omissão) ou palavra-passe com letras, mais difícil de adivinhar.
+  const [kind, setKind] = useState<PinKind>(pinKind)
+  const saveCode = async (done: string) => {
+    try { await setPin(pin, kind); setPinV(''); setChanging(false); toast(done) } catch (e) {
+      toast(e instanceof Error && e.message === 'duress-same' ? tr('Esse é o teu código de coação. Escolhe outro.') : tr('Não foi possível guardar o código'))
+    }
+  }
+  const codeInput = (placeholder: string, autoFocus = false) => (
+    <div className="stack" style={{ gap: 6 }}>
+      <Seg<PinKind> value={kind} onChange={k => { setKind(k); setPinV('') }} options={[{ id: 'digits', label: tr('Algarismos') }, { id: 'text', label: tr('Letras e números') }]} />
+      <div className="row">
+        <input className="input grow" type="password" inputMode={kind === 'digits' ? 'numeric' : 'text'} autoFocus={autoFocus} autoComplete="new-password" placeholder={placeholder}
+          value={pin} onChange={e => setPinV(kind === 'digits' ? e.target.value.replace(/\D/g, '').slice(0, PIN_LIMITS.digits.max) : e.target.value.slice(0, PIN_LIMITS.text.max))} />
+        <button className="btn" disabled={!validPin(pin, kind)} onClick={() => void saveCode(mode === 'pin' ? tr('Código mudado') : tr('Código ativo'))}>{mode === 'pin' ? tr('Guardar') : tr('Ativar')}</button>
+      </div>
+      <p className="xs muted">{kind === 'digits' ? tr('6 a 12 algarismos.') : tr('Pelo menos 8 caracteres. Uma frase curta que só tu saibas é muito mais difícil de adivinhar do que algarismos.')}</p>
+    </div>
+  )
   const toast = useToast()
   const s = vault.settings
   const [pin, setPinV] = useState('')
@@ -65,20 +83,11 @@ export function Settings() {
             {mode === 'pin' && !hasRecovery && !changing && (
               <p className="xs" style={{ color: 'var(--amber)' }}>{tr('Ainda não tens código de recuperação. Muda o código (podes repetir o mesmo) para receberes um.')}</p>
             )}
-            {mode === 'pin' && changing && (
-              <div className="row">
-                <input className="input grow" type="password" inputMode="numeric" autoFocus placeholder={tr('Código novo')} value={pin} onChange={e => setPinV(e.target.value.replace(/\D/g, '').slice(0, 8))} />
-                <button className="btn" disabled={pin.length < 6} onClick={async () => { await setPin(pin); setPinV(''); setChanging(false) }}>{tr('Guardar')}</button>
-              </div>
-            )}
-            {mode === 'pin' ? null : (
-              <div className="row">
-                <input className="input grow" type="password" inputMode="numeric" placeholder={tr('6 a 8 algarismos')} value={pin} onChange={e => setPinV(e.target.value.replace(/\D/g, '').slice(0, 8))} />
-                <button className="btn" disabled={pin.length < 6} onClick={async () => { await setPin(pin); setPinV(''); toast(tr('Código ativo')) }}>{tr('Ativar')}</button>
-              </div>
-            )}
+            {mode === 'pin' && changing && codeInput(tr('Código novo'), true)}
+            {mode === 'pin' ? null : codeInput(tr('Código'))}
           </div>
           {mode === 'pin' && <PasskeyRow />}
+          {mode === 'pin' && <CodeProtections />}
           <label className="field">{tr('Bloquear ao sair da app')}<select className="input" value={s.autoLockMinutes} onChange={e => set('autoLockMinutes', Number(e.target.value))} disabled={mode !== 'pin'}>
               <option value={0}>{tr('Imediatamente')}</option><option value={1}>{tr('Após 1 minuto')}</option><option value={5}>{tr('Após 5 minutos')}</option><option value={30}>{tr('Após 30 minutos')}</option>
             </select>
@@ -160,7 +169,7 @@ export function Settings() {
 
 /** Desbloquear com impressão digital ou rosto (passkey com PRF). Só aparece onde funciona. */
 function PasskeyRow() {
-  const { hasPasskey, enablePasskey, disablePasskey, hasRecovery } = useVault()
+  const { hasPasskey, enablePasskey, disablePasskey, hasRecovery, pinKind } = useVault()
   const toast = useToast()
   const [asking, setAsking] = useState(false)
   const [pin, setPinV] = useState('')
@@ -197,7 +206,8 @@ function PasskeyRow() {
           <button className="btn sm ghost" onClick={async () => { await disablePasskey(); toast(tr('Desligado')) }}>{tr('Desligar')}</button></div>
       ) : asking ? (
         <div className="row">
-          <input className="input grow" type="password" inputMode="numeric" autoFocus placeholder={tr('Código atual')} value={pin} onChange={e => setPinV(e.target.value.replace(/\D/g, '').slice(0, 8))} />
+          <input className="input grow" type="password" inputMode={pinKind === 'text' ? 'text' : 'numeric'} autoFocus placeholder={tr('Código atual')} value={pin}
+            onChange={e => setPinV(pinKind === 'text' ? e.target.value.slice(0, PIN_LIMITS.text.max) : e.target.value.replace(/\D/g, '').slice(0, PIN_LIMITS.digits.max))} />
           <button className="btn" disabled={busy || pin.length < 4} onClick={() => void enable()}>{tr('Ativar')}</button>
         </div>
       ) : (
@@ -287,5 +297,74 @@ function DataSaverCard() {
       </label>
       <p className="xs muted">{tr('A poupar dados, o mapa só abre quando tocas em "Mostrar o mapa" e as listas da comunidade são guardadas mais tempo antes de se pedirem de novo. Os teus registos funcionam sempre sem internet.')}</p>
     </section>
+  )
+}
+
+/**
+ * Proteções extra do código, para quem pode ser obrigado a abrir o telemóvel (em casa, numa
+ * fronteira): apagar tudo após várias tentativas erradas e um código de coação.
+ */
+function CodeProtections() {
+  const { decoy, pinKind, pinLength } = useVault()
+  const toast = useToast()
+  const [info, setInfo] = useState<{ wipeAfter?: number; duress: boolean; duressWipe: boolean } | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [code, setCode] = useState('')
+  const [wipeToo, setWipeToo] = useState(false)
+  const load = () => { void codeSettings().then(setInfo) }
+  useEffect(load, [pinKind, pinLength])
+  if (!info) return null
+  // Aberto com o código de coação: mostra tudo como desligado e não muda nada a sério.
+  const real = !decoy
+  const duressOn = real && info.duress
+
+  const saveDuress = async () => {
+    try {
+      if (real) await setDuress(code, wipeToo)
+      setAsking(false); setCode(''); load(); toast(tr('Código de coação ativo'))
+    } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      toast(m === 'duress-same' ? tr('Tem de ser diferente do teu código.') : m === 'duress-format' ? tr('Tem de ser do mesmo tipo e tamanho do teu código.') : tr('Não foi possível guardar'))
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <label className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
+        <input type="checkbox" style={{ marginTop: 4 }} checked={real && !!info.wipeAfter}
+          onChange={async e => {
+            const on = e.target.checked
+            if (on && !confirm(tr('Depois de {0} códigos errados seguidos, tudo é apagado deste aparelho, sem volta. Tens uma cópia de segurança? Ligar?', WIPE_AFTER))) return
+            if (real) await setWipeAfter(on)
+            load()
+          }} />
+        <span className="stack" style={{ gap: 2 }}>
+          <b className="small">{tr('Apagar tudo após {0} códigos errados', WIPE_AFTER)}</b>
+          <span className="xs muted">{tr('Se alguém tentar adivinhar o código, os dados desaparecem antes de lá chegar. Entre tentativas há esperas cada vez maiores, e avisamos quando faltarem 3. As falhas da impressão digital ou do rosto não contam.')}</span>
+        </span>
+      </label>
+
+      <div className="stack" style={{ gap: 6 }}>
+        <b className="small">{tr('Código de coação')}</b>
+        <p className="xs muted">{tr('Um segundo código para quando te obrigam a abrir a app. Escrito no bloqueio, abre um Casulo vazio e os teus dados ficam escondidos e intactos. Também podes escolher que apague tudo em silêncio.')}</p>
+        {duressOn ? (
+          <div className="row wrap"><span className="badge mint">{info.duressWipe ? tr('Ativo: apaga tudo') : tr('Ativo: abre vazio')}</span>
+            <button className="btn sm ghost" onClick={async () => { await clearDuress(); load(); toast(tr('Desligado')) }}>{tr('Desligar')}</button></div>
+        ) : asking ? (
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="row">
+              <input className="input grow" type="password" inputMode={pinKind === 'text' ? 'text' : 'numeric'} autoFocus autoComplete="off"
+                placeholder={pinKind === 'digits' && pinLength ? tr('{0} algarismos, diferente do teu código', pinLength) : tr('Diferente do teu código')} value={code}
+                onChange={e => setCode(pinKind === 'text' ? e.target.value.slice(0, PIN_LIMITS.text.max) : e.target.value.replace(/\D/g, '').slice(0, PIN_LIMITS.digits.max))} />
+              <button className="btn" disabled={!validPin(code, pinKind)} onClick={() => void saveDuress()}>{tr('Ativar')}</button>
+            </div>
+            <label className="row small" style={{ gap: 8 }}><input type="checkbox" checked={wipeToo} onChange={e => setWipeToo(e.target.checked)} /> {tr('Apagar tudo em silêncio (em vez de só mostrar um Casulo vazio)')}</label>
+          </div>
+        ) : (
+          <button className="btn sm secondary" style={{ justifySelf: 'start' }} onClick={() => setAsking(true)}>{tr('Ativar')}</button>
+        )}
+        <p className="xs muted">{tr('Se mudares o código para outro tipo ou tamanho, o código de coação desliga-se.')}</p>
+      </div>
+    </div>
   )
 }

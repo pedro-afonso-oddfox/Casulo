@@ -68,7 +68,7 @@ describe('biometria nas apps das lojas', () => {
     await withPin('246810')
     await storage.enablePasskey('246810', 'x')
     const { key, vault } = await storage.unlockPin('246810')
-    await storage.setPin(key, vault, '135791')
+    await storage.setPin(key!, vault, '135791')
     expect(keychain.secret).toBeNull()
     expect(await storage.hasPasskey()).toBe(false)
   })
