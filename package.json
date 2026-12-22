@@ -29,6 +29,7 @@
     "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
+    "@capgo/capacitor-native-biometric": "8.9.3",
     "@ebarooni/capacitor-calendar": "8.10.0",
     "@fontsource/unbounded": "^5.3.0",
     "idb-keyval": "^6.3.0",

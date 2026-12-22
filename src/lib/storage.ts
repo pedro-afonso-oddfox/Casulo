@@ -7,6 +7,7 @@ import {
 } from './crypto'
 import { emptyVault, type Vault } from './types'
 import { createPasskey, prfToKey, passkeySecret, type PasskeyWrap } from './passkey'
+import { bioSecretToKey, createNativeSecret, deleteNativeSecret, isNativeApp, readNativeSecret } from './biometric'
 
 const store = createStore('notas-db', 'kv')
 
@@ -30,11 +31,18 @@ interface Meta {
   recSalt?: string
   /** Passkey: a mesma chave de dados, embrulhada com o segredo PRF do autenticador. */
   passkey?: PasskeyWrap & { wrap: Sealed }
+  /** Apps das lojas: a chave de dados embrulhada com o segredo guardado na Keychain/Keystore (biometria). */
+  bio?: { wrap: Sealed }
+  /** Última vez que o código foi escrito: a biometria deixa de servir ao fim de BIO_MAX_DAYS sem ele. */
+  pinAt?: number
   /** Número de algarismos do código, para o ecrã de bloqueio mostrar os pontos certos. */
   pinLength?: number
 }
 
 const META = 'meta'
+/** Como no iPhone: de tempos a tempos pede o código, para não o esquecer e para um dedo à força não chegar. */
+export const BIO_MAX_DAYS = 7
+const DAY = 86_400_000
 const VAULT = 'vault'
 const DEVICE_KEY = 'device-key'
 const PHOTO_PREFIX = 'photo:'
@@ -116,6 +124,9 @@ export async function unlockPin(pin: string): Promise<{ key: CryptoKey; vault: V
     // Códigos criados antes de se guardar o comprimento: fica registado na primeira entrada certa.
     const newLength = meta.pinLength !== pin.length
     if (newLength) meta.pinLength = pin.length
+    // Data da última entrada com o código (gravada no máximo de 6 em 6 horas, para não escrever sempre).
+    const stale = !meta.pinAt || Date.now() - meta.pinAt > DAY / 4 || meta.pinAt > Date.now()
+    if (stale) meta.pinAt = Date.now()
     if (raw && pinIterations(meta) < PBKDF2_ITERATIONS) {
       // Cofre feito com menos iterações: volta a embrulhar a chave com o valor atual, uma vez só.
       const salt = randomBytes(16)
@@ -123,7 +134,7 @@ export async function unlockPin(pin: string): Promise<{ key: CryptoKey; vault: V
         ...meta, failures: 0, lockedUntil: undefined, salt: toB64(salt), iterations: PBKDF2_ITERATIONS,
         wrapPin: await encryptBytes(await deriveKey(pin, salt, PBKDF2_ITERATIONS), raw), recIterations: recIterations(meta),
       }, store)
-    } else if (meta.failures || newLength) await set(META, { ...meta, failures: 0, lockedUntil: undefined }, store)
+    } else if (meta.failures || newLength || stale) await set(META, { ...meta, failures: 0, lockedUntil: undefined }, store)
     return { key, vault }
   } catch {
     await registerFailure(meta)
@@ -164,26 +175,52 @@ export async function enablePasskey(pin: string, label: string): Promise<void> {
   const kek = await deriveKey(pin, fromB64(meta.salt!), pinIterations(meta))
   let raw: Uint8Array<ArrayBuffer>
   try { raw = await decryptBytes(kek, meta.wrapPin) } catch { throw new Error('PIN incorreto') }
+  if (isNativeApp()) {
+    // App das lojas: Face ID / impressão digital do sistema, com o segredo na Keychain/Keystore.
+    const secret = await createNativeSecret()
+    const sealed = await encryptBytes(await bioSecretToKey(secret), raw)
+    await set(META, { ...meta, passkey: undefined, bio: { wrap: sealed }, pinAt: Date.now() }, store)
+    return
+  }
   const { wrap, prf } = await createPasskey(label)
   const sealed = await encryptBytes(await prfToKey(prf), raw)
-  await set(META, { ...meta, passkey: { ...wrap, wrap: sealed } }, store)
+  await set(META, { ...meta, passkey: { ...wrap, wrap: sealed }, pinAt: Date.now() }, store)
 }
 
 export async function disablePasskey(): Promise<void> {
   const meta = await getMeta()
-  if (meta?.passkey) await set(META, { ...meta, passkey: undefined }, store)
+  if (meta?.passkey || meta?.bio) await set(META, { ...meta, passkey: undefined, bio: undefined }, store)
+  await deleteNativeSecret()
+}
+
+/** Há desbloqueio por biometria que sirva aqui (passkey no browser, cofre do sistema na app). */
+export function metaHasBiometric(meta: Meta | undefined): boolean {
+  if (!meta) return false
+  return isNativeApp() ? !!meta.bio : !!meta.passkey
 }
 
 export async function hasPasskey(): Promise<boolean> {
-  return !!(await getMeta())?.passkey
+  return metaHasBiometric(await getMeta())
 }
 
 /** Entra com a passkey. Uma falha aqui não conta como tentativa errada (é o autenticador que verifica). */
 export async function unlockPasskey(): Promise<{ key: CryptoKey; vault: Vault }> {
   const meta = await pinMeta()
-  if (!meta.passkey) throw new Error('Sem passkey')
-  const prf = await passkeySecret(meta.passkey)
-  const key = await importDataKey(await decryptBytes(await prfToKey(prf), meta.passkey.wrap))
+  if (!metaHasBiometric(meta)) throw new Error('Sem passkey')
+  if (meta.pinAt && (Date.now() - meta.pinAt > BIO_MAX_DAYS * DAY || meta.pinAt > Date.now() + DAY)) throw new Error('pin-required')
+  let key: CryptoKey
+  if (isNativeApp()) {
+    let secret: ArrayBuffer
+    try { secret = await readNativeSecret() } catch (e) {
+      // Biometria mudou (dedo ou rosto novo) ou código do telemóvel removido: o segredo foi apagado pelo sistema.
+      if (e instanceof Error && e.message === 'bio-invalidated') await set(META, { ...meta, bio: undefined }, store)
+      throw e
+    }
+    key = await importDataKey(await decryptBytes(await bioSecretToKey(secret), meta.bio!.wrap))
+  } else {
+    const prf = await passkeySecret(meta.passkey!)
+    key = await importDataKey(await decryptBytes(await prfToKey(prf), meta.passkey!.wrap))
+  }
   const vault = await loadVault(key)
   if (meta.failures) await set(META, { ...meta, failures: 0, lockedUntil: undefined }, store)
   return { key, vault }
@@ -291,13 +328,17 @@ export async function setPin(oldKey: CryptoKey, vault: Vault, pin: string): Prom
   const wrapPin = await encryptBytes(await deriveKey(pin, salt, PBKDF2_ITERATIONS), raw)
   const wrapRec = await encryptBytes(await deriveKey(normalizeRecoveryCode(recoveryCode), recSalt, PBKDF2_ITERATIONS), raw)
   const meta: Meta = { v: 1, mode: 'pin', salt: toB64(salt), iterations: PBKDF2_ITERATIONS, recIterations: PBKDF2_ITERATIONS, wrapPin, wrapRec, recSalt: toB64(recSalt), pinLength: pin.length }
+  meta.pinAt = Date.now()
   await rekey(oldKey, key, vault, [[META, meta]], [DEVICE_KEY])
+  // A chave de dados mudou: o segredo da biometria já não serve para nada.
+  await deleteNativeSecret()
   return { key, recoveryCode }
 }
 
 export async function removePin(oldKey: CryptoKey, vault: Vault): Promise<CryptoKey> {
   const key = await generateDeviceKey()
   await rekey(oldKey, key, vault, [[DEVICE_KEY, key], [META, { v: 1, mode: 'device' } satisfies Meta]])
+  await deleteNativeSecret()
   return key
 }
 
@@ -318,6 +359,7 @@ export async function deletePhoto(id: string): Promise<void> {
 export async function wipeAll(): Promise<void> {
   saved = {}
   await clear(store)
+  await deleteNativeSecret()
   try { localStorage.clear(); sessionStorage.clear() } catch { /* ignorado */ }
   if ('caches' in globalThis) {
     for (const name of await caches.keys()) await caches.delete(name)

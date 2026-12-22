@@ -19,6 +19,8 @@ import { DiscreetNameToggle } from '../components/InstallCard'
 import { newAuthorId } from '../lib/types'
 import { dataSaverMode, setDataSaverMode, systemWantsSaving, type DataSaverMode } from '../lib/dataSaver'
 import { passkeySupported, prfSupported } from '../lib/passkey'
+import { isNativeApp, nativeBiometric, type BiometricKind } from '../lib/biometric'
+import { BIO_MAX_DAYS } from '../lib/storage'
 
 export function Settings() {
   const { vault, update, mode, setPin, removePin, lock, wipe, hasRecovery } = useVault()
@@ -165,9 +167,15 @@ function PasskeyRow() {
   const [busy, setBusy] = useState(false)
   const [prf, setPrf] = useState<boolean | null>(null)
   const [why, setWhy] = useState('')
-  useEffect(() => { void prfSupported().then(setPrf) }, [])
+  const native = isNativeApp()
+  // Na app das lojas: Face ID / Touch ID / impressão digital do sistema (undefined: ainda a ver).
+  const [bio, setBio] = useState<BiometricKind | null | undefined>(undefined)
+  useEffect(() => { if (native) void nativeBiometric().then(setBio); else void prfSupported().then(setPrf) }, [native])
+  if (native) {
+    if (!hasRecovery || (!bio && !hasPasskey)) return null
   // Esconde só quando o browser diz claramente que não dá (ou se a passkey já está ligada, mostra sempre).
-  if (!passkeySupported() || !hasRecovery || (prf === false && !hasPasskey)) return null
+  } else if (!passkeySupported() || !hasRecovery || (prf === false && !hasPasskey)) return null
+  const title = bio === 'face' ? tr('Desbloquear com o rosto') : bio === 'finger' ? tr('Desbloquear com a impressão digital') : tr('Impressão digital ou rosto')
   const enable = async () => {
     setBusy(true)
     setWhy('')
@@ -175,13 +183,15 @@ function PasskeyRow() {
       const m = e instanceof Error ? e.message : ''
       if (m === 'PIN incorreto') toast(tr('Código incorreto'))
       else if (m === 'cancelled') toast(tr('Cancelado. Podes tentar outra vez.'))
+      else if (m === 'bio-lockout') setWhy(tr('O telemóvel bloqueou a biometria por agora. Desbloqueia o telemóvel com o código dele e tenta outra vez.'))
+      else if (native) setWhy(tr('Não foi possível ativar. Confirma que tens o Face ID ou uma impressão digital configurados no telemóvel.'))
       else if (m === 'prf-unsupported') setWhy(tr('O gestor de passkeys deste aparelho não dá a chave de que precisamos. No Android, confirma que o Chrome está atualizado e que as passkeys ficam no Gestor de palavras-passe da Google (Definições do Android › Palavras-passe e contas). No iPhone, precisa do iOS 18 ou mais recente. Entretanto, o código continua a funcionar.'))
       else setWhy(tr('Não foi possível ativar. Se aparecer uma lista de dispositivos, escolhe "Este dispositivo".'))
     } finally { setBusy(false); setPinV('') }
   }
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <b className="small">{tr('Impressão digital ou rosto')}</b>
+      <b className="small">{title}</b>
       {hasPasskey ? (
         <div className="row wrap"><span className="badge mint">{tr('Ativo')}</span>
           <button className="btn sm ghost" onClick={async () => { await disablePasskey(); toast(tr('Desligado')) }}>{tr('Desligar')}</button></div>
@@ -195,6 +205,7 @@ function PasskeyRow() {
       )}
       {why && <p className="xs" style={{ color: 'var(--amber)' }} role="alert">{why}</p>}
       <p className="xs muted">{tr('Entra sem escrever o código. O código continua a funcionar e o desbloqueio nunca sai deste aparelho. Se mudares o código, tens de voltar a ativar.')}</p>
+      {native && <p className="xs muted">{tr('Por segurança, se juntares um dedo ou um rosto novo ao telemóvel, isto desliga-se sozinho. E de {0} em {0} dias pedimos o código, para não o esqueceres.', BIO_MAX_DAYS)}</p>}
     </div>
   )
 }

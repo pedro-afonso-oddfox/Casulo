@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useVault } from '../lib/vault-context'
-import { LockedOutError } from '../lib/storage'
+import { BIO_MAX_DAYS, LockedOutError } from '../lib/storage'
 import { Icon } from './Icon'
 import { locale, tr } from '../i18n'
 import { appName } from '../lib/install'
+import { isNativeApp, nativeBiometric, type BiometricKind } from '../lib/biometric'
 
 // Ecrã de bloqueio neutro: não revela o propósito da app.
 export function Lock() {
@@ -50,10 +51,38 @@ export function Lock() {
 
   const wipeWord = tr('APAGAR')
 
-  const tryPasskey = async () => {
+  const [bioKind, setBioKind] = useState<BiometricKind | null>(null)
+  useEffect(() => { if (hasPasskey && isNativeApp()) void nativeBiometric().then(setBioKind) }, [hasPasskey])
+  const bioLabel = bioKind === 'face' ? tr('Usar o rosto') : bioKind === 'finger' ? tr('Usar a impressão digital') : tr('Usar impressão digital ou rosto')
+
+  const tryPasskey = async (auto = false) => {
     setBusy(true); setError('')
-    try { await unlockPasskey() } catch { setError(tr('Não foi possível usar a passkey. Usa o código.')) } finally { setBusy(false) }
+    try { await unlockPasskey() } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      if (m === 'cancelled') { /* a pessoa cancelou: fica o teclado */ }
+      else if (m === 'pin-required') setError(tr('Por segurança, de {0} em {0} dias pedimos o código. Depois disto, a biometria volta a funcionar.', BIO_MAX_DAYS))
+      else if (m === 'bio-invalidated') setError(tr('A biometria deste telemóvel mudou (dedo ou rosto novo). Entra com o código e volta a ativar em Definições.'))
+      else if (m === 'bio-lockout') setError(tr('O telemóvel bloqueou a biometria por agora. Usa o código.'))
+      else if (!auto) setError(isNativeApp() ? tr('Não foi possível usar a biometria. Usa o código.') : tr('Não foi possível usar a passkey. Usa o código.'))
+    } finally { setBusy(false) }
   }
+
+  // Na app das lojas, pede logo o Face ID / a impressão digital ao abrir (uma vez por bloqueio),
+  // só quando a app está à vista: o sistema recusa o pedido com a app em segundo plano.
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (!hasPasskey || !isNativeApp() || autoTried.current) return
+    const go = () => {
+      if (document.hidden || autoTried.current) return
+      autoTried.current = true
+      document.removeEventListener('visibilitychange', go)
+      void tryPasskey(true)
+    }
+    if (document.hidden) document.addEventListener('visibilitychange', go)
+    else go()
+    return () => document.removeEventListener('visibilitychange', go)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPasskey])
 
   useEffect(() => {
     if (view !== 'pin') return
@@ -120,7 +149,7 @@ export function Lock() {
             <Icon name="check" />
           </button>
         </div>
-        {hasPasskey && <button className="btn secondary small" disabled={busy} onClick={() => void tryPasskey()}><Icon name="lock" size={16} />{tr('Usar impressão digital ou rosto')}</button>}
+        {hasPasskey && <button className="btn secondary small" disabled={busy} onClick={() => void tryPasskey()}><Icon name="lock" size={16} />{bioLabel}</button>}
         <button className="btn ghost small" onClick={() => { setView('forgot'); setError(''); setPin('') }}>{tr('Esqueci-me do código')}</button>
       </div>
     </div>
