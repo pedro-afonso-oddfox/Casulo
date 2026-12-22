@@ -23,7 +23,10 @@ moderado e o mínimo possível.
 - Cópias de segurança e passagem por QR sempre cifradas com uma palavra-passe/código.
 - Android: sem cópias para a nuvem nem transferência entre aparelhos, só HTTPS, só certificados do
   sistema (um certificado instalado à mão para espiar o tráfego é recusado), ecrã protegido contra
-  capturas e na lista de apps recentes, FileProvider limitado à cache.
+  capturas e na lista de apps recentes, FileProvider limitado à cache, toques ignorados quando outra
+  app desenha por cima (tapjacking).
+- iPhone: os dados do WebView (cofre) ficam fora das cópias do iCloud e do computador.
+- O código de recuperação copiado é apagado da área de transferência ao fim de 2 minutos.
 
 **No site (casulo.space)**
 - CSP sem scripts de fora nem `eval`; só fala com a API da comunidade, mapas e Google Calendar.
@@ -37,12 +40,14 @@ moderado e o mínimo possível.
 - Moderação e painel das entidades: códigos comparados em tempo constante e, depois de 10
   tentativas erradas numa hora, a ligação fica bloqueada (força bruta).
 - Página `/mod` com CSP própria (só o seu script, pelo hash), sem moldura, fora dos motores de busca.
-- Contactos (mentoria, entidades) cifrados com `DATA_KEY`; cópia diária cifrada.
+- Cifrados com `DATA_KEY`: contactos (mentoria, entidades, pacotes), a descrição dos incidentes e o
+  texto das sugestões. O que estava em claro é cifrado no arranque. Cópia diária cifrada.
 - Apoio aos testemunhos e denúncias contam uma vez por dia e por ligação.
 
 **Na publicação**
 - `npm audit` pára a publicação se uma biblioteca da app tiver uma falha grave conhecida.
-- Versão do wrangler fixa no GitHub Actions.
+- Versão do wrangler fixa no GitHub Actions; ações do GitHub fixadas pelo commit (uma etiqueta
+  roubada não muda o que corre) e checkout sem credenciais guardadas.
 
 ## O que só o Pedro pode fazer (contas e painéis)
 

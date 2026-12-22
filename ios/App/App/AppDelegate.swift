@@ -7,8 +7,23 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        excludeWebDataFromBackup()
         return true
+    }
+
+    /// Os dados do Casulo (cofre cifrado no IndexedDB do WebView) ficam só neste iPhone: fora das
+    /// cópias do iCloud e do computador, como no Android (allowBackup="false"). Sem PIN, a chave do
+    /// cofre vive ao lado dos dados, por isso uma cópia na nuvem permitiria lê-los.
+    private func excludeWebDataFromBackup() {
+        let fm = FileManager.default
+        guard let library = fm.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+        for name in ["WebKit", "Caches", "Cookies"] {
+            var url = library.appendingPathComponent(name, isDirectory: true)
+            try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+        }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

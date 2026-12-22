@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['src/lib/api.ts', 'server/**', '.github/workflows/comunidade.yml']
+# Só faz pedidos de leitura ao servidor: não precisa de nenhuma permissão no repositório.
+permissions: {}
 jobs:
   verificar:
     runs-on: ubuntu-latest
