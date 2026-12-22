@@ -25,7 +25,15 @@ interface Ctx {
   /** Sai imediatamente para outro site; se houver código, bloqueia a app. */
   panic: () => void
   lock: () => void
-  setPin: (pin: string) => Promise<void>
+  setPin: (pin: string, kind?: storage.PinKind) => Promise<void>
+  /** Tipo do código (algarismos ou palavra-passe com letras). */
+  pinKind: storage.PinKind
+  /**
+   * Aberto com o código de coação: mostra um Casulo vazio e nada é gravado. Não aparece em lado
+   * nenhum do ecrã (quem obrigou a abrir não pode perceber); serve só para as Definições não
+   * revelarem o código de coação.
+   */
+  decoy: boolean
   /** Código de recuperação acabado de gerar, para mostrar uma única vez. */
   recoveryCode: string | null
   clearRecoveryCode: () => void
@@ -56,6 +64,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [pinLength, setPinLength] = useState<number | undefined>(undefined)
   const [needsNewPin, setNeedsNewPin] = useState(false)
   const [hasPasskey, setHasPasskey] = useState(false)
+  const [pinKind, setPinKind] = useState<storage.PinKind>('digits')
+  const [decoy, setDecoy] = useState(false)
   const keyRef = useRef<CryptoKey | null>(null)
   const saveTimer = useRef<number | undefined>(undefined)
   const pending = useRef<Vault | null>(null)
@@ -75,6 +85,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       setHasRecovery(!!meta?.wrapRec)
       setHasPasskey(storage.metaHasBiometric(meta))
       setPinLength(meta?.pinLength)
+      setPinKind(meta?.pinKind ?? 'digits')
       if (!meta) {
         const { key, vault } = await storage.initDevice()
         keyRef.current = key
@@ -118,6 +129,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const forget = useCallback(() => {
     keyRef.current = null
     setVault(null)
+    setDecoy(false)
   }, [])
 
   const lock = useCallback(() => {
@@ -136,8 +148,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   }, [flush, forget, mode, vault?.settings.country])
 
   const unlock = useCallback(async (pin: string) => {
-    const { key, vault } = await storage.unlockPin(pin)
-    setPinLength(pin.length)
+    const { key, vault, decoy } = await storage.unlockPin(pin)
+    // Sem chave (código de coação), nada do que se fizer a seguir é gravado.
+    setDecoy(!!decoy)
+    const meta = await storage.getMeta()
+    setPinLength(meta?.pinLength)
+    setPinKind(meta?.pinKind ?? 'digits')
+    setHasPasskey(storage.metaHasBiometric(meta))
+    setHasRecovery(!!meta?.wrapRec)
     keyRef.current = key
     setVault(vault)
     setStatus('open')
@@ -173,15 +191,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     setStatus('open')
   }, [])
 
-  const setPin = useCallback(async (pin: string) => {
+  const setPin = useCallback(async (pin: string, kind: storage.PinKind = 'digits') => {
     if (!keyRef.current || !vault) return
     await flush()
-    const res = await storage.setPin(keyRef.current, vault, pin)
+    const res = await storage.setPin(keyRef.current, vault, pin, kind)
+    setPinKind(kind)
     keyRef.current = res.key
     setMode('pin')
     setHasPasskey(false)
     setHasRecovery(true)
-    setPinLength(pin.length)
+    setPinLength(kind === 'digits' ? pin.length : undefined)
     setNeedsNewPin(false)
     setRecoveryCode(res.recoveryCode)
   }, [flush, vault])
@@ -257,7 +276,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     mode,
     key: keyRef.current,
     update, unlock, unlockPasskey, hasPasskey, enablePasskey, disablePasskey, unlockRecovery, panic, lock, setPin, removePin, replaceVault, wipe,
-    recoveryCode, clearRecoveryCode, hasRecovery, pinLength, needsNewPin,
+    recoveryCode, clearRecoveryCode, hasRecovery, pinLength, needsNewPin, pinKind, decoy,
   }
   return <VaultCtx.Provider value={value}>{children}</VaultCtx.Provider>
 }

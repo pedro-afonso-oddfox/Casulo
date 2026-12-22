@@ -12,6 +12,18 @@ import { bioSecretToKey, createNativeSecret, deleteNativeSecret, isNativeApp, re
 const store = createStore('notas-db', 'kv')
 
 export type LockMode = 'device' | 'pin'
+/** Código só com algarismos (teclado numérico) ou palavra-passe com letras. */
+export type PinKind = 'digits' | 'text'
+
+/** Limites do código: algarismos 6 a 12, palavra-passe 8 a 64 caracteres. */
+export const PIN_LIMITS = { digits: { min: 6, max: 12 }, text: { min: 8, max: 64 } } as const
+export function validPin(pin: string, kind: PinKind): boolean {
+  const { min, max } = PIN_LIMITS[kind]
+  return pin.length >= min && pin.length <= max && (kind === 'text' || /^\d+$/.test(pin))
+}
+
+/** Quantas tentativas erradas apagam tudo, quando a pessoa liga essa opção. */
+export const WIPE_AFTER = 10
 
 interface Meta {
   v: 1
@@ -35,8 +47,18 @@ interface Meta {
   bio?: { wrap: Sealed }
   /** Última vez que o código foi escrito: a biometria deixa de servir ao fim de BIO_MAX_DAYS sem ele. */
   pinAt?: number
-  /** Número de algarismos do código, para o ecrã de bloqueio mostrar os pontos certos. */
+  /** Número de algarismos do código, para o ecrã de bloqueio mostrar os pontos certos (só em 'digits'). */
   pinLength?: number
+  /** Tipo de código; sem valor: algarismos. */
+  pinKind?: PinKind
+  /** Opcional: ao fim de tantas tentativas erradas seguidas (código ou recuperação), apaga tudo. */
+  wipeAfter?: number
+  /**
+   * Código de coação: outro código que, escrito no bloqueio, abre um Casulo vazio (os dados verdadeiros
+   * ficam intactos e escondidos) ou, com wipe, apaga tudo em silêncio e recomeça com esse código.
+   * Guarda só uma verificação cifrada com a chave derivada dele, nunca o código.
+   */
+  duress?: { salt: string; iterations: number; check: Sealed; wipe?: boolean }
 }
 
 const META = 'meta'
@@ -96,11 +118,44 @@ export class LockedOutError extends Error {
   constructor(public until: number) { super('locked') }
 }
 
-/** Atrasa tentativas falhadas (PIN ou código de recuperação): após 5 falhas, 30 s, 60 s, 120 s, ... */
-async function registerFailure(meta: Meta): Promise<void> {
+/** Código errado. remaining: tentativas até tudo ser apagado (só com essa opção ligada). */
+export class WrongCodeError extends Error {
+  constructor(message: string, public remaining?: number) { super(message) }
+}
+
+/** Foram tentativas erradas a mais com "apagar tudo" ligado: os dados já foram apagados. */
+export class WipedError extends Error {
+  constructor() { super('wiped') }
+}
+
+/**
+ * Atrasa tentativas falhadas (PIN ou código de recuperação): após 5 falhas, 30 s, 60 s, 120 s, ...
+ * Com "apagar tudo" ligado, ao chegar a wipeAfter apaga tudo. Falhas da biometria não contam.
+ */
+async function registerFailure(meta: Meta): Promise<number | undefined> {
   const failures = (meta.failures ?? 0) + 1
+  if (meta.wipeAfter && failures >= meta.wipeAfter) {
+    await wipeAll()
+    throw new WipedError()
+  }
   const lockedUntil = failures >= 5 ? Date.now() + 30_000 * 2 ** (failures - 5) : undefined
   await set(META, { ...meta, failures, lockedUntil }, store)
+  return meta.wipeAfter ? meta.wipeAfter - failures : undefined
+}
+
+const DURESS_MARK = new TextEncoder().encode('casulo-coacao-v1')
+
+async function isDuress(pin: string, d: NonNullable<Meta['duress']>): Promise<boolean> {
+  try {
+    const out = await decryptBytes(await deriveKey(pin, fromB64(d.salt), d.iterations), d.check)
+    return out.length === DURESS_MARK.length && out.every((b, i) => b === DURESS_MARK[i])
+  } catch { return false }
+}
+
+/** Casulo vazio para mostrar com o código de coação: parece uma app acabada de configurar. */
+function decoyVault(): Vault {
+  const v = emptyVault()
+  return { ...v, settings: { ...v.settings, onboarded: true } }
 }
 
 const pinIterations = (m: Meta) => m.iterations ?? LEGACY_ITERATIONS
@@ -113,7 +168,7 @@ async function pinMeta(): Promise<Meta> {
   return meta
 }
 
-export async function unlockPin(pin: string): Promise<{ key: CryptoKey; vault: Vault }> {
+export async function unlockPin(pin: string): Promise<{ key: CryptoKey | null; vault: Vault; decoy?: boolean }> {
   const meta = await pinMeta()
   const kek = await deriveKey(pin, fromB64(meta.salt!), pinIterations(meta))
   try {
@@ -137,8 +192,17 @@ export async function unlockPin(pin: string): Promise<{ key: CryptoKey; vault: V
     } else if (meta.failures || newLength || stale) await set(META, { ...meta, failures: 0, lockedUntil: undefined }, store)
     return { key, vault }
   } catch {
-    await registerFailure(meta)
-    throw new Error('PIN incorreto')
+    // Código de coação: não conta como tentativa errada e não deixa rasto nos metadados.
+    if (meta.duress && await isDuress(pin, meta.duress)) {
+      if (!meta.duress.wipe) return { key: null, vault: decoyVault(), decoy: true }
+      // Apagar em silêncio: tudo some e o Casulo recomeça, vazio, protegido com este mesmo código.
+      await wipeAll()
+      const fresh = await initDevice()
+      const vault = decoyVault()
+      const { key } = await setPin(fresh.key, vault, pin, meta.pinKind ?? 'digits')
+      return { key, vault }
+    }
+    throw new WrongCodeError('PIN incorreto', await registerFailure(meta))
   }
 }
 
@@ -160,8 +224,7 @@ export async function unlockRecovery(code: string): Promise<{ key: CryptoKey; va
     } else if (meta.failures) await set(META, { ...meta, failures: 0, lockedUntil: undefined }, store)
     return { key, vault }
   } catch {
-    await registerFailure(meta)
-    throw new Error('Código de recuperação incorreto')
+    throw new WrongCodeError('Código de recuperação incorreto', await registerFailure(meta))
   }
 }
 
@@ -224,6 +287,42 @@ export async function unlockPasskey(): Promise<{ key: CryptoKey; vault: Vault }>
   const vault = await loadVault(key)
   if (meta.failures) await set(META, { ...meta, failures: 0, lockedUntil: undefined }, store)
   return { key, vault }
+}
+
+/** O que o ecrã de bloqueio e as Definições precisam de saber das proteções do código. */
+export async function codeSettings(): Promise<{ pinKind: PinKind; wipeAfter?: number; duress: boolean; duressWipe: boolean }> {
+  const m = await getMeta()
+  return { pinKind: m?.pinKind ?? 'digits', wipeAfter: m?.wipeAfter, duress: !!m?.duress, duressWipe: !!m?.duress?.wipe }
+}
+
+/** Liga ou desliga "apagar tudo após WIPE_AFTER tentativas erradas". */
+export async function setWipeAfter(on: boolean): Promise<void> {
+  const meta = await getMeta()
+  if (!meta || meta.mode !== 'pin') throw new Error('Sem PIN definido')
+  await set(META, { ...meta, wipeAfter: on ? WIPE_AFTER : undefined, failures: 0, lockedUntil: undefined }, store)
+}
+
+/**
+ * Define o código de coação. Tem de ser do mesmo tipo do código (e, em algarismos, com o mesmo
+ * número deles, para o ecrã de bloqueio se comportar igual) e diferente do código verdadeiro.
+ */
+export async function setDuress(code: string, wipe: boolean): Promise<void> {
+  const meta = await getMeta()
+  if (!meta || meta.mode !== 'pin' || !meta.salt) throw new Error('Sem PIN definido')
+  const kind = meta.pinKind ?? 'digits'
+  if (!validPin(code, kind) || (kind === 'digits' && meta.pinLength && code.length !== meta.pinLength)) throw new Error('duress-format')
+  try {
+    const kek = await deriveKey(code, fromB64(meta.salt), pinIterations(meta))
+    if (meta.wrapPin) { await decryptBytes(kek, meta.wrapPin); throw new Error('duress-same') }
+  } catch (e) { if (e instanceof Error && e.message === 'duress-same') throw e }
+  const salt = randomBytes(16)
+  const check = await encryptBytes(await deriveKey(code, salt, PBKDF2_ITERATIONS), new Uint8Array(DURESS_MARK))
+  await set(META, { ...meta, duress: { salt: toB64(salt), iterations: PBKDF2_ITERATIONS, check, wipe: wipe || undefined } }, store)
+}
+
+export async function clearDuress(): Promise<void> {
+  const meta = await getMeta()
+  if (meta?.duress) await set(META, { ...meta, duress: undefined }, store)
 }
 
 /** Quantos algarismos tem o código (sem valor em códigos antigos ainda não usados desde esta versão). */
@@ -320,14 +419,23 @@ async function rekey(oldKey: CryptoKey, newKey: CryptoKey, vault: Vault, finalWr
 }
 
 /** Ativa (ou muda) o PIN: cria uma chave de dados nova, recifra tudo e devolve um código de recuperação novo. */
-export async function setPin(oldKey: CryptoKey, vault: Vault, pin: string): Promise<{ key: CryptoKey; recoveryCode: string }> {
+export async function setPin(oldKey: CryptoKey, vault: Vault, pin: string, kind: PinKind = 'digits'): Promise<{ key: CryptoKey; recoveryCode: string }> {
+  const old = await getMeta()
+  // O código de coação continua se ainda servir com o código novo (mesmo tipo e, em algarismos, o mesmo
+  // número deles) e se não for igual a ele; senão é desligado. "Apagar tudo" mantém-se.
+  let duress = old?.mode === 'pin' ? old.duress : undefined
+  if (duress && ((old!.pinKind ?? 'digits') !== kind || (kind === 'digits' && old!.pinLength !== pin.length))) duress = undefined
+  if (duress && await isDuress(pin, duress)) throw new Error('duress-same')
   const { raw, key } = await generateDataKey()
   const salt = randomBytes(16)
   const recSalt = randomBytes(16)
   const recoveryCode = generateRecoveryCode()
   const wrapPin = await encryptBytes(await deriveKey(pin, salt, PBKDF2_ITERATIONS), raw)
   const wrapRec = await encryptBytes(await deriveKey(normalizeRecoveryCode(recoveryCode), recSalt, PBKDF2_ITERATIONS), raw)
-  const meta: Meta = { v: 1, mode: 'pin', salt: toB64(salt), iterations: PBKDF2_ITERATIONS, recIterations: PBKDF2_ITERATIONS, wrapPin, wrapRec, recSalt: toB64(recSalt), pinLength: pin.length }
+  const meta: Meta = { v: 1, mode: 'pin', salt: toB64(salt), iterations: PBKDF2_ITERATIONS, recIterations: PBKDF2_ITERATIONS, wrapPin, wrapRec, recSalt: toB64(recSalt),
+    // Em palavras-passe não se guarda o comprimento: não daria nenhuma pista a quem tentasse adivinhar.
+    pinLength: kind === 'digits' ? pin.length : undefined, pinKind: kind === 'text' ? 'text' : undefined,
+    wipeAfter: old?.mode === 'pin' ? old.wipeAfter : undefined, duress }
   meta.pinAt = Date.now()
   await rekey(oldKey, key, vault, [[META, meta]], [DEVICE_KEY])
   // A chave de dados mudou: o segredo da biometria já não serve para nada.

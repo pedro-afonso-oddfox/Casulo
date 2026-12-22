@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useVault } from '../lib/vault-context'
-import { BIO_MAX_DAYS, LockedOutError } from '../lib/storage'
+import { BIO_MAX_DAYS, LockedOutError, PIN_LIMITS, WipedError, WrongCodeError } from '../lib/storage'
 import { Icon } from './Icon'
 import { locale, tr } from '../i18n'
 import { appName } from '../lib/install'
@@ -8,7 +8,8 @@ import { isNativeApp, nativeBiometric, type BiometricKind } from '../lib/biometr
 
 // Ecrã de bloqueio neutro: não revela o propósito da app.
 export function Lock() {
-  const { unlock, unlockRecovery, hasRecovery, wipe, hasPasskey, unlockPasskey, pinLength } = useVault()
+  const { unlock, unlockRecovery, hasRecovery, wipe, hasPasskey, unlockPasskey, pinLength, pinKind } = useVault()
+  const text = pinKind === 'text'
   // Pontos a mostrar: o comprimento guardado do código; em códigos antigos ainda sem esse dado,
   // 6 (o mínimo atual). Quem tem um código antigo de 4 pode na mesma entrar com o botão ✓.
   const slots = pinLength ?? 6
@@ -20,13 +21,19 @@ export function Lock() {
   const [shake, setShake] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  /** Mensagem para um erro de entrada; com "apagar tudo" ligado, avisa quando faltam poucas tentativas. */
+  const failureText = (e: unknown, wrong: string) => {
+    if (e instanceof WipedError) { location.replace(location.pathname); return tr('Os dados foram apagados.') }
+    if (e instanceof LockedOutError) return tr('Demasiadas tentativas. Tenta de novo às {0}.', new Date(e.until).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))
+    if (e instanceof WrongCodeError && e.remaining !== undefined && e.remaining <= 3) return tr('{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.', wrong, e.remaining)
+    return wrong
+  }
+
   const submit = async (p: string) => {
     setBusy(true)
     try { await unlock(p) } catch (e) {
       setShake(true); setPin('')
-      setError(e instanceof LockedOutError
-        ? tr('Demasiadas tentativas. Tenta de novo às {0}.', new Date(e.until).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))
-        : tr('Código incorreto'))
+      setError(failureText(e, tr('Código incorreto')))
       window.setTimeout(() => setShake(false), 400)
     } finally { setBusy(false) }
   }
@@ -34,7 +41,7 @@ export function Lock() {
   const press = (d: string) => {
     if (busy) return
     setError('')
-    const next = (pin + d).slice(0, 8)
+    const next = (pin + d).slice(0, PIN_LIMITS.digits.max)
     setPin(next)
     // Com o comprimento conhecido, entra sozinho ao chegar ao último algarismo.
     if (pinLength && next.length === pinLength) void submit(next)
@@ -43,9 +50,7 @@ export function Lock() {
   const tryRecovery = async () => {
     setBusy(true); setError('')
     try { await unlockRecovery(code) } catch (e) {
-      setError(e instanceof LockedOutError
-        ? tr('Demasiadas tentativas. Tenta de novo às {0}.', new Date(e.until).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))
-        : tr('Código de recuperação incorreto'))
+      setError(failureText(e, tr('Código de recuperação incorreto')))
     } finally { setBusy(false) }
   }
 
@@ -85,7 +90,7 @@ export function Lock() {
   }, [hasPasskey])
 
   useEffect(() => {
-    if (view !== 'pin') return
+    if (view !== 'pin' || text) return
     const onKey = (e: KeyboardEvent) => {
       if (/^\d$/.test(e.key)) press(e.key)
       else if (e.key === 'Backspace') setPin(p => p.slice(0, -1))
@@ -137,6 +142,16 @@ export function Lock() {
         <div className="icon-btn" style={{ width: 64, height: 64, borderRadius: 20 }}><Icon name="lock" size={28} /></div>
         <h2>{appName()}</h2>
         <p className="muted small">{tr('Introduz o código')}</p>
+        {text ? (<>
+          {/* Palavra-passe com letras: campo de texto em vez do teclado numérico. */}
+          <form style={{ width: '100%' }} onSubmit={e => { e.preventDefault(); if (pin.length >= 1 && !busy) void submit(pin) }}>
+            <input className={'input' + (shake ? ' shake' : '')} style={{ textAlign: 'center' }} type="password" autoFocus autoComplete="current-password"
+              autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={PIN_LIMITS.text.max} aria-label={tr('Código')}
+              value={pin} onChange={e => { setPin(e.target.value); setError('') }} />
+          </form>
+          <p className="small" style={{ color: 'var(--danger)', minHeight: 21 }} role="alert">{error}</p>
+          <button className="btn block" disabled={busy || pin.length < 1} onClick={() => void submit(pin)}>{busy ? tr('A verificar…') : tr('Entrar')}</button>
+        </>) : (<>
         <div className={'dots' + (shake ? ' shake' : '')} aria-label={tr('{0} dígitos', pin.length)}>
           {Array.from({ length: Math.max(slots, pin.length) }).map((_, i) => <span key={i} className={i < pin.length ? 'on' : ''} />)}
         </div>
@@ -149,6 +164,7 @@ export function Lock() {
             <Icon name="check" />
           </button>
         </div>
+        </>)}
         {hasPasskey && <button className="btn secondary small" disabled={busy} onClick={() => void tryPasskey()}><Icon name="lock" size={16} />{bioLabel}</button>}
         <button className="btn ghost small" onClick={() => { setView('forgot'); setError(''); setPin('') }}>{tr('Esqueci-me do código')}</button>
       </div>
