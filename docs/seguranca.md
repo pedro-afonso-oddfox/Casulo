@@ -11,6 +11,11 @@ moderado e o mínimo possível.
   embrulhada pelo código e pelo código de recuperação com PBKDF2-SHA256 de 600 000 iterações
   (valor da OWASP). Cofres antigos (310 000) passam ao valor novo na primeira entrada.
 - Tentativas erradas atrasam as seguintes (30 s, 60 s, 120 s…); bloqueio automático ao sair da app.
+- Impressão digital / rosto: no site, passkey com PRF (WebAuthn). Nas apps das lojas, um segredo
+  aleatório de 32 bytes na Keychain (iOS: `biometryCurrentSet` + `WhenPasscodeSetThisDeviceOnly`,
+  nunca vai para o iCloud) ou no Keystore (Android: biometria forte a cada leitura, ligada à cifra).
+  Juntar um dedo/rosto novo apaga o segredo; o código do telemóvel não serve de alternativa; de 7
+  em 7 dias a app volta a pedir o código; mudar ou tirar o código apaga o segredo.
 - Cópias de segurança e passagem por QR sempre cifradas com uma palavra-passe/código.
 - Android: sem cópias para a nuvem nem transferência entre aparelhos, só HTTPS, só certificados do
   sistema (um certificado instalado à mão para espiar o tráfego é recusado), ecrã protegido contra

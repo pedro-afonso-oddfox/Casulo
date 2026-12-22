@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import * as storage from './storage'
+import { biometricPromptActive } from './biometric'
 import { onBeforeLangReload } from '../i18n'
 import { newAuthorId, type Vault } from './types'
 import { setAuthor } from './api'
@@ -72,7 +73,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     ;(async () => {
       const meta = await storage.getMeta()
       setHasRecovery(!!meta?.wrapRec)
-      setHasPasskey(!!meta?.passkey)
+      setHasPasskey(storage.metaHasBiometric(meta))
       setPinLength(meta?.pinLength)
       if (!meta) {
         const { key, vault } = await storage.initDevice()
@@ -143,7 +144,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const unlockPasskey = useCallback(async () => {
-    const { key, vault } = await storage.unlockPasskey()
+    const { key, vault } = await storage.unlockPasskey().catch((e: unknown) => {
+      // O sistema apagou o segredo (dedo/rosto novo): o botão deixa de aparecer até voltar a ativar.
+      if (e instanceof Error && e.message === 'bio-invalidated') setHasPasskey(false)
+      throw e
+    })
     keyRef.current = key
     setVault(vault)
     setStatus('open')
@@ -215,6 +220,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     let hiddenAt = 0
     const minutes = vault?.settings.autoLockMinutes ?? 5
     const onVis = () => {
+      if (biometricPromptActive()) return
       if (document.hidden) {
         hiddenAt = Date.now()
         void flush()

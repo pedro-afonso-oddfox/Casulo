@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { tr } from '../i18n'
 import { useVault } from '../lib/vault-context'
 import { getDiscreetIcon, isNative, nativePlatform, setDiscreetIcon, syncNativeReminders } from '../lib/native'
+import { biometricPromptActive } from '../lib/biometric'
 import { useToast } from './ui'
 
 const PRIVACY_KEY = 'privacyScreen'
@@ -60,6 +61,7 @@ export function NativeBridge() {
     let gone = false
     void import('@capacitor/app').then(async ({ App }) => {
       const s = await App.addListener('appStateChange', ({ isActive }) => {
+        if (biometricPromptActive()) return
         if (!isActive) { hiddenAt.current = Date.now(); if (minutes === 0) lock(); return }
         if (hiddenAt.current && Date.now() - hiddenAt.current > minutes * 60_000) lock()
         hiddenAt.current = 0

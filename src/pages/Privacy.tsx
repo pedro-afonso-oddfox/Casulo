@@ -39,7 +39,7 @@ export function Privacy() {
           tr('Diário, fotos, humor, lembretes, documentos, percurso, contactos de confiança, locais guardados e todas as definições.'),
           tr('Fica cifrado (AES-256) no browser deste aparelho. Não há conta, servidor nem cópia nossa: não conseguimos ver, recuperar nem entregar estes dados a ninguém.'),
           tr('Cópias de segurança e passagens por QR são feitas por ti, cifradas com uma palavra-passe ou código teu, e não passam pelos nossos servidores.'),
-          tr('O desbloqueio com impressão digital ou rosto usa uma passkey que fica no teu aparelho; não recebemos nada. O treino de voz analisa o som no momento e não o grava nem o envia. A pesquisa na app também é feita só no aparelho.'),
+          tr('O desbloqueio com impressão digital ou rosto fica no teu aparelho (no site, numa passkey; nas apps, no cofre seguro do sistema, só deste telemóvel); não recebemos nada. O treino de voz analisa o som no momento e não o grava nem o envia. A pesquisa na app também é feita só no aparelho.'),
         ]} />
 
         <Section title={tr('2. O que partilhas com a comunidade')} items={[
