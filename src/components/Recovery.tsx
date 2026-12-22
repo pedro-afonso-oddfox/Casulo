@@ -25,7 +25,12 @@ export function RecoveryCodeSheet() {
   if (!recoveryCode) return null
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(recoveryCode); setCopied(true) } catch { /* sem acesso à área de transferência */ }
+    try { await navigator.clipboard.writeText(recoveryCode); setCopied(true) } catch { return /* sem acesso à área de transferência */ }
+    // O código não fica esquecido na área de transferência (outras apps e teclados podem lê-la):
+    // passados 2 minutos, se ainda lá estiver, é apagado.
+    window.setTimeout(() => {
+      navigator.clipboard.readText().then(t => { if (t === recoveryCode) return navigator.clipboard.writeText('') }).catch(() => { /* sem permissão: fica como está */ })
+    }, 120_000)
   }
   const download = () => {
     const blob = new Blob([tr('Código de recuperação das Notas: {0}', recoveryCode) + '\n'], { type: 'text/plain' })

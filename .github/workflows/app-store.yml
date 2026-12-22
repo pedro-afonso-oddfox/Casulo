@@ -62,12 +62,15 @@ jobs:
           for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
             if [ -z "${!s}" ]; then echo "::error::Falta o segredo $s (ver store/README.md)"; exit 1; fi
           done
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Sem credenciais do GitHub guardadas no disco: nenhum passo seguinte as pode usar.
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: '3.4'
       - name: Instalar fastlane
@@ -99,8 +102,11 @@ jobs:
           for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID APP_REVIEW_PHONE; do
             if [ -z "${!s}" ]; then echo "::error::Falta o segredo $s (ver store/README.md)"; exit 1; fi
           done
-      - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Sem credenciais do GitHub guardadas no disco: nenhum passo seguinte as pode usar.
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: '3.4'
       - name: Instalar fastlane

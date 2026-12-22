@@ -358,15 +358,30 @@ export async function createApp({ db, env = {}, modHtml = () => '' }) {
     await db.run('INSERT INTO mod_log (at, moderator, action, submission_id, type) VALUES (?, ?, ?, ?, ?)', new Date().toISOString(), who, action, id ?? null, row?.type ?? null)
   }
 
-  /** Campos de contacto: cifrados na base de dados, decifrados só para a moderação. */
-  const CONTACT_FIELD = { mentorship: 'contact', entity: 'contact', planRequest: 'contact' }
+  /**
+   * Campos sensíveis, cifrados na base de dados com DATA_KEY e decifrados só para a moderação:
+   * contactos, a descrição dos incidentes (pode identificar quem os viveu) e o texto das sugestões.
+   * Quem copiasse a base de dados não lia nada disto.
+   */
+  const SEALED_FIELDS = { mentorship: ['contact'], entity: ['contact'], planRequest: ['contact'], incident: ['description'], wish: ['text'] }
   async function sealContacts(type, payload) {
-    const f = CONTACT_FIELD[type]
-    return f && payload[f] ? { ...payload, [f]: await cipher.seal(payload[f]) } : payload
+    const out = { ...payload }
+    for (const f of SEALED_FIELDS[type] ?? []) if (typeof out[f] === 'string' && !out[f].startsWith('enc1:')) out[f] = await cipher.seal(out[f])
+    return out
   }
   async function openContacts(type, payload) {
-    const f = CONTACT_FIELD[type]
-    return f && payload[f] ? { ...payload, [f]: await cipher.open(payload[f]) } : payload
+    const out = { ...payload }
+    for (const f of SEALED_FIELDS[type] ?? []) if (out[f]) out[f] = await cipher.open(out[f])
+    return out
+  }
+
+  /** Uma vez: cifra o que foi guardado em claro antes desta versão (incidentes e sugestões). */
+  if (cipher.enabled) {
+    for (const r of await db.all("SELECT id, type, payload FROM submissions WHERE type IN ('incident', 'wish') AND payload NOT LIKE '%enc1:%'")) {
+      const p = JSON.parse(r.payload)
+      const sealed = await sealContacts(r.type, p)
+      if (JSON.stringify(sealed) !== r.payload) await db.run('UPDATE submissions SET payload = ? WHERE id = ?', JSON.stringify(sealed), r.id)
+    }
   }
 
   /** Pacotes pagos de entidades (plans.mjs): rotas próprias, mesma base de dados e moderação. */

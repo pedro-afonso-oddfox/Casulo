@@ -62,3 +62,28 @@ test('o apoio a um testemunho só conta uma vez por dia e por ligação', async 
   await support('7.7.7.7')
   assert.equal((await (await support('8.8.8.8')).json()).support, 2)
 })
+
+test('a descrição dos incidentes e o texto das sugestões ficam cifrados; só a moderação os lê', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const sqlite = new DatabaseSync(':memory:')
+  const db = {
+    all: async (sql, ...p) => sqlite.prepare(sql).all(...p),
+    get: async (sql, ...p) => sqlite.prepare(sql).get(...p),
+    run: async (sql, ...p) => ({ changes: Number(sqlite.prepare(sql).run(...p).changes) }),
+    exec: async sql => { sqlite.exec(sql) },
+  }
+  const env = { MOD_TOKEN: 'segredo-de-teste-123', RATE_LIMIT: '1000', DATA_KEY: 'chave' }
+  const app = await createApp({ db, env })
+  const send = (p, b) => app.handle(req(p, { method: 'POST', body: JSON.stringify(b) }), '9.9.9.9')
+  assert.equal((await send('/api/incidents', { kind: 'Insulto', setting: 'Rua', district: 'Lisboa', description: 'Aconteceu na paragem do 728', reported: false })).status, 201)
+  assert.equal((await send('/api/wishes', { kind: 'procurei', text: 'Endocrinologista em Viseu' })).status, 201)
+  const raw = (await db.all('SELECT payload FROM submissions')).map(r => r.payload).join('\n')
+  assert.doesNotMatch(raw, /728|Viseu/)
+  const q = await (await app.handle(req('/api/mod/queue?status=received', auth('segredo-de-teste-123')), '9.9.9.9')).json()
+  assert.ok(q.some(r => r.payload.description === 'Aconteceu na paragem do 728'))
+  assert.ok(q.some(r => r.payload.text === 'Endocrinologista em Viseu'))
+  // O que foi guardado em claro por uma versão antiga é cifrado no arranque seguinte.
+  await db.run("INSERT INTO submissions (id, type, payload, status, month) VALUES ('velho', 'wish', ?, 'received', '2026-11')", JSON.stringify({ kind: 'gostava', text: 'Texto antigo em claro' }))
+  await createApp({ db, env })
+  assert.doesNotMatch((await db.get("SELECT payload FROM submissions WHERE id = 'velho'")).payload, /antigo/)
+})
