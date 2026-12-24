@@ -2984,5 +2984,7 @@
 "Tem de ser do mesmo tipo e tamanho do teu código.": "It must be the same type and length as your code.",
 "Um segundo código para quando te obrigam a abrir a app. Escrito no bloqueio, abre um Casulo vazio e os teus dados ficam escondidos e intactos. Também podes escolher que apague tudo em silêncio.": "A second code for when you're forced to open the app. Typed on the lock screen, it opens an empty Casulo and your data stays hidden and untouched. You can also choose to have it erase everything silently.",
 "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.": "{0} {1} more wrong attempt(s) and everything is erased from this device.",
-"{0} algarismos, diferente do teu código": "{0} digits, different from your code"
+"{0} algarismos, diferente do teu código": "{0} digits, different from your code",
+"Cria lembretes para análises, consultas ou o que precisares.": "Create reminders for tests, appointments or anything you need.",
+"Ex.: análises ao sangue, consulta": "E.g.: blood test, appointment"
 }

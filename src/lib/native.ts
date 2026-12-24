@@ -17,6 +17,16 @@ export function nativePlatform(): 'ios' | 'android' | 'web' {
   return p === 'ios' || p === 'android' ? p : 'web'
 }
 
+/**
+ * Na app Android não há lembretes de toma de hormonas/medicação: a Google Play
+ * só aceita apps de gestão de medicação publicadas por organizações.
+ * iPhone e site ficam iguais. Os lembretes que já existirem continuam a
+ * aparecer, como lembretes simples.
+ */
+export function medicationRemindersOff(): boolean {
+  return nativePlatform() === 'android'
+}
+
 /** Endereço público da app. Na app nativa a origem é "localhost", que não serve para partilhar. */
 export const PUBLIC_URL = 'https://casulo.space/'
 

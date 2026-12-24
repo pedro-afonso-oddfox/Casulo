@@ -1629,5 +1629,7 @@
 "Tem de ser do mesmo tipo e tamanho do teu código.": "Tem que ser do mesmo tipo e tamanho do seu código.",
 "Um segundo código para quando te obrigam a abrir a app. Escrito no bloqueio, abre um Casulo vazio e os teus dados ficam escondidos e intactos. Também podes escolher que apague tudo em silêncio.": "Um segundo código para quando obrigam você a abrir o app. Digitado no bloqueio, abre um Casulo vazio e seus dados ficam escondidos e intactos. Você também pode escolher que ele apague tudo em silêncio.",
 "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.": "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.",
-"{0} algarismos, diferente do teu código": "{0} dígitos, diferente do seu código"
+"{0} algarismos, diferente do teu código": "{0} dígitos, diferente do seu código",
+"Cria lembretes para análises, consultas ou o que precisares.": "Crie lembretes para exames, consultas ou o que precisar.",
+"Ex.: análises ao sangue, consulta": "Ex.: exame de sangue, consulta"
 }
