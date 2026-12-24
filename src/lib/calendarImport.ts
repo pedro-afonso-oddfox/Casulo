@@ -1,5 +1,6 @@
 // Importação de calendários e mensagens, toda feita no aparelho.
 import type { Appointment, Reminder, Vault } from './types'
+import { medicationRemindersOff } from './native'
 
 // Nada do que se lê aqui é enviado para nenhum servidor: o ficheiro .ics (ou o .zip que o
 // Google Calendar exporta) é lido no navegador e só os eventos que a pessoa escolhe entram no cofre.
@@ -245,7 +246,7 @@ export function parseMessage(text: string, now = new Date()): MessageGuess {
 /** Tipo de lembrete adivinhado pelo título do evento. */
 export function kindOf(title: string): 'hormona' | 'analises' | 'consulta' | 'outro' {
   const t = title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-  if (/hormon|testosteron|estradiol|estrogen|gel\b|injec|adesivo|comprimido|progesteron|ciproterona|bicalutamida/.test(t)) return 'hormona'
+  if (/hormon|testosteron|estradiol|estrogen|gel\b|injec|adesivo|comprimido|progesteron|ciproterona|bicalutamida/.test(t)) return medicationRemindersOff() ? 'outro' : 'hormona'
   if (/analise|exame|colheita|ecografia|rastreio|raio|tac\b|ressonancia/.test(t)) return 'analises'
   if (/consulta|medic|endocrin|psicolog|psiquiatr|cirurg|usf|hospital|clinica/.test(t)) return 'consulta'
   return 'outro'

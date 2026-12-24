@@ -13,6 +13,7 @@ import { moods } from './Home'
 import { locale, tr } from '../i18n'
 import { disablePush, enablePush, notificationsSupported } from '../lib/notify'
 import { CalendarTools } from '../components/CalendarImport'
+import { medicationRemindersOff } from '../lib/native'
 
 /** Diário pessoal (texto, fotos e euforias). Lembretes, efeitos e consultas vivem em Saúde › Tratamento. */
 export function Journal() {
@@ -178,6 +179,11 @@ const reminderKinds: { id: Reminder['kind']; label: string; icon: string }[] = [
   { id: 'outro', label: tr('Outro'), icon: 'star' },
 ]
 
+/** Tipos que se podem escolher (na app Android não há "Hormona": ver medicationRemindersOff). */
+const pickableKinds = () => medicationRemindersOff() ? reminderKinds.filter(k => k.id !== 'hormona') : reminderKinds
+/** Na app Android, um lembrete de hormona que veio de outro aparelho mostra-se como "Outro". */
+const shownKind = (k: Reminder['kind']) => (k === 'hormona' && medicationRemindersOff() ? 'outro' : k)
+
 function toLocalInput(d: Date): string {
   const off = d.getTimezoneOffset() * 60_000
   return new Date(d.getTime() - off).toISOString().slice(0, 16)
@@ -223,7 +229,7 @@ export function Reminders() {
   const toast = useToast()
   useReminderNotifications(vault)
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ kind: 'hormona' as Reminder['kind'], label: '', when: toLocalInput(new Date(Date.now() + 3600_000)), everyDays: 7, notes: '' })
+  const [form, setForm] = useState({ kind: pickableKinds()[0].id, label: '', when: toLocalInput(new Date(Date.now() + 3600_000)), everyDays: medicationRemindersOff() ? 0 : 7, notes: '' })
   const list = [...vault.reminders].sort((a, b) => a.next.localeCompare(b.next))
   const now = Date.now()
 
@@ -286,12 +292,12 @@ export function Reminders() {
       )}
       <CalendarTools target="lembretes" />
       {list.length === 0 ? (
-        <Empty icon="bell" title={tr('Sem lembretes')} text={tr('Cria lembretes para a toma de hormonas, análises ou consultas.')} />
+        <Empty icon="bell" title={tr('Sem lembretes')} text={medicationRemindersOff() ? tr('Cria lembretes para análises, consultas ou o que precisares.') : tr('Cria lembretes para a toma de hormonas, análises ou consultas.')} />
       ) : (
         <div className="list">
           {list.map(r => {
             const due = new Date(r.next).getTime() <= now
-            const k = reminderKinds.find(x => x.id === r.kind)!
+            const k = reminderKinds.find(x => x.id === shownKind(r.kind))!
             const last = vault.doseLog.find(d => d.reminderId === r.id)
             return (
               <div key={r.id} className="item" style={{ alignItems: 'flex-start' }}>
@@ -301,7 +307,7 @@ export function Reminders() {
                   <p className="small muted">{due ? tr('Agora · ') : ''}{fmtDate(r.next, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{r.everyDays ? tr(' · a cada {0} dia{1}', r.everyDays, r.everyDays > 1 ? 's' : '') : ''}</p>
                   {last && <p className="xs muted">{tr('Último registo:')}{' '}{fmtDate(last.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>}
                   <div className="row wrap" style={{ gap: 4, marginTop: 4 }}>
-                    <button className="btn sm" onClick={() => done(r)}>{r.kind === 'hormona' ? tr('Tomei') : tr('Feito')}</button>
+                    <button className="btn sm" onClick={() => done(r)}>{shownKind(r.kind) === 'hormona' ? tr('Tomei') : tr('Feito')}</button>
                     <button className="btn sm secondary" onClick={() => exportIcs(r)}><Icon name="calendar" size={16} />{tr('Calendário')}</button>
                     <button className="btn sm ghost" onClick={() => update(v => ({ ...v, reminders: v.reminders.filter(x => x.id !== r.id) }))} aria-label={tr('Apagar')}><Icon name="trash" size={16} /></button>
                   </div>
@@ -312,8 +318,8 @@ export function Reminders() {
         </div>
       )}
       <Sheet open={open} onClose={() => setOpen(false)} title={tr('Novo lembrete')}>
-        <div className="chips">{reminderKinds.map(k => <button key={k.id} className={'chip' + (form.kind === k.id ? ' on' : '')} onClick={() => setForm({ ...form, kind: k.id, everyDays: k.id === 'hormona' ? 7 : 0 })}>{k.label}</button>)}</div>
-        <label className="field">{tr('Nome')}<input className="input" value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} placeholder={tr('Ex.: Gel, injeção, análises ao sangue')} /></label>
+        <div className="chips">{pickableKinds().map(k => <button key={k.id} className={'chip' + (form.kind === k.id ? ' on' : '')} onClick={() => setForm({ ...form, kind: k.id, everyDays: k.id === 'hormona' ? 7 : 0 })}>{k.label}</button>)}</div>
+        <label className="field">{tr('Nome')}<input className="input" value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} placeholder={medicationRemindersOff() ? tr('Ex.: análises ao sangue, consulta') : tr('Ex.: Gel, injeção, análises ao sangue')} /></label>
         <label className="field">{tr('Quando')}<input className="input" type="datetime-local" value={form.when} onChange={e => setForm({ ...form, when: e.target.value })} /></label>
         <label className="field">{tr('Repetir')}<select className="input" value={form.everyDays} onChange={e => setForm({ ...form, everyDays: Number(e.target.value) })}>
             <option value={0}>{tr('Não repetir')}</option><option value={1}>{tr('Todos os dias')}</option><option value={7}>{tr('Todas as semanas')}</option>
@@ -411,17 +417,20 @@ export function buildSummary(v: Vault): string {
     const xs = recent.map(e => e.values[n]).filter((x): x is number => x !== undefined)
     return xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : null
   }
-  const hormones = v.reminders.filter(r => r.kind === 'hormona')
+  const meds = !medicationRemindersOff()
+  const hormones = meds ? v.reminders.filter(r => r.kind === 'hormona') : []
   const doses = v.doseLog.filter(d => new Date(d.at).getTime() >= since && hormones.some(h => h.id === d.reminderId)).length
   const next = v.appointments.filter(a => new Date(a.date).getTime() >= Date.now() - 86_400_000).sort((a, b) => a.date.localeCompare(b.date))[0]
   const lines = [
     tr('Resumo para consulta — {0}', new Date().toLocaleDateString(locale)),
     v.settings.displayName ? tr('Nome: {0}{1}', v.settings.displayName, v.settings.pronouns ? ` (${v.settings.pronouns})` : '') : '',
     '',
-    tr('Medicação/hormonas registadas:'),
-    ...(hormones.length ? hormones.map(h => `• ${h.label}${h.everyDays ? tr(' — a cada {0} dia(s)', h.everyDays) : ''}${h.notes ? ` — ${h.notes}` : ''}`) : [tr('• Nenhuma registada')]),
-    tr('Tomas registadas nos últimos 90 dias: {0}', doses),
-    '',
+    ...(meds ? [
+      tr('Medicação/hormonas registadas:'),
+      ...(hormones.length ? hormones.map(h => `• ${h.label}${h.everyDays ? tr(' — a cada {0} dia(s)', h.everyDays) : ''}${h.notes ? ` — ${h.notes}` : ''}`) : [tr('• Nenhuma registada')]),
+      tr('Tomas registadas nos últimos 90 dias: {0}', doses),
+      '',
+    ] : []),
     tr('Efeitos (média de 0 a 5, últimos 90 dias, {0} registos):', recent.length),
     ...effectNames.map(n => { const a = avg(n); return a ? `• ${tr(n)}: ${a}` : '' }).filter(Boolean),
     '',
