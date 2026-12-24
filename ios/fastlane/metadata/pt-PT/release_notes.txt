@@ -1,0 +1,5 @@
+• Desbloqueia o Casulo com Face ID, em vez de escreveres o código.
+• Código de coação: um segundo código que abre um Casulo vazio ou apaga tudo em silêncio.
+• Opção para apagar tudo depois de 10 códigos errados seguidos.
+• Podes usar uma palavra-passe com letras em vez de algarismos.
+• Mais proteções de segurança e pequenas correções.

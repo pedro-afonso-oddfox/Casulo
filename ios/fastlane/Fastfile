@@ -116,7 +116,8 @@ platform :ios do
     deliver(
       api_key: chave,
       app_identifier: APP_ID,
-      app_version: ENV.fetch("APP_VERSION", "1.0.0"),
+      # Versão lida do projeto Xcode (MARKETING_VERSION): subir lá a cada atualização das lojas.
+      app_version: ENV.fetch("APP_VERSION") { get_version_number(xcodeproj: PROJECT, target: "App") },
       metadata_path: "./fastlane/metadata",
       screenshots_path: "./fastlane/screenshots",
       overwrite_screenshots: true,

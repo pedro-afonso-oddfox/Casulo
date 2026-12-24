@@ -1,0 +1,5 @@
+• Unlock Casulo with Face ID instead of typing your code.
+• Duress code: a second code that opens an empty Casulo or silently erases everything.
+• Option to erase everything after 10 wrong codes in a row.
+• You can use a password with letters instead of digits.
+• More security protections and small fixes.
