@@ -31,6 +31,11 @@ on:
         description: Publicar na loja mal a Apple aprove
         type: boolean
         default: true
+      mac:
+        description: Tipo de Mac do GitHub para compilar (os arm64 às vezes não têm lugar)
+        type: choice
+        options: [macos-26-intel, macos-26]
+        default: macos-26-intel
 
 permissions:
   contents: read
@@ -54,7 +59,7 @@ jobs:
   # que tem sempre máquinas livres (os Macs arm64 do GitHub às vezes não estão disponíveis).
   build:
     if: inputs.enviar_build
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 60
     steps:
       - name: Confirmar segredos
@@ -93,7 +98,9 @@ jobs:
 
   ficha:
     needs: build
-    if: ${{ !cancelled() && needs.build.result != 'failure' && (inputs.preencher_ficha || inputs.enviar_para_revisao) }}
+    # Só corre se o build passou ou não foi pedido: sem build novo, o envio para revisão ficava
+    # à espera de um build que nunca chega.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') && (inputs.preencher_ficha || inputs.enviar_para_revisao) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
