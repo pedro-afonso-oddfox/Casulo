@@ -105,7 +105,7 @@ function Diary() {
         </button>
         <button className="tile card tint-rose" onClick={() => { setEuphoria(true); setOpen(true) }}>
           <div className="ico"><Icon name="sparkle" /></div>
-          <div><h3>{tr('Momento de euforia')}</h3><p className="xs muted">{euphoriaCount ? `${euphoriaCount} guardados` : tr('Guarda o que te fez sentir tu')}</p></div>
+          <div><h3>{tr('Momento de euforia')}</h3><p className="xs muted">{euphoriaCount ? (euphoriaCount === 1 ? tr('1 guardado') : tr('{0} guardados', euphoriaCount)) : tr('Guarda o que te fez sentir tu')}</p></div>
         </button>
       </div>
 

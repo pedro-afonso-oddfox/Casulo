@@ -1,7 +1,7 @@
 // Capturas de ecrã para a App Store e o Google Play, em português e inglês.
 // 1) noutro terminal: npx vite --port 5173
 // 2) npm run capturas
-// Resultado em store/capturas/<língua>/: iphone-*.png (1290×2796, iPhone 6,9") e android-*.png (1080×1920).
+// Resultado em store/capturas/<língua>/: iphone-*.png (1320×2868, ecrã real do iPhone 6,9") e android-*.png (1080×1920).
 // Usa dados de exemplo (pessoa "Alex", elu/delu); nada vem de pessoas reais.
 import { createRequire } from 'node:module'
 // Playwright não é dependência do projeto: usa o que estiver instalado (npm i -g playwright).
@@ -13,21 +13,21 @@ const APP = process.env.APP_URL ?? 'http://localhost:5173/'
 const scenes = [
   { route: '', pt: 'O teu dia, ao teu ritmo', en: 'Your day, at your pace', sub: { pt: 'Lembretes, check-in e próximos passos num só lugar.', en: 'Reminders, check-ins and next steps in one place.' } },
   { route: 'documentos', pt: 'Mudar nome e documentos, passo a passo', en: 'Change your name and documents, step by step', sub: { pt: 'Guia da lei, checklist de entidades e cartas prontas a enviar.', en: 'A legal guide, a checklist of organisations and ready-made letters.' } },
-  { route: 'percurso/saude', pt: 'O teu percurso de saúde, explicado', en: 'Your healthcare journey, explained', sub: { pt: 'Consultas, relatórios, hormonas e cirurgias, com o que esperar.', en: 'Appointments, reports, hormones and surgery, with what to expect.' } },
+  { route: 'percurso/saude?tab=fases', name: 'percurso-saude', pt: 'O teu percurso de saúde, explicado', en: 'Your healthcare journey, explained', sub: { pt: 'Consultas, relatórios, hormonas e cirurgias, com o que esperar.', en: 'Appointments, reports, hormones and surgery, with what to expect.' } },
   { route: 'nome', prep: async (p, lang) => { await p.locator('input').first().fill('Alex'); await p.keyboard.press('Enter'); await p.waitForTimeout(600) }, pt: 'Ensaia o teu nome', en: 'Try out your name', sub: { pt: 'Vê e ouve o teu nome e pronomes no dia a dia.', en: 'See and hear your name and pronouns in everyday life.' } },
   { route: 'diario', prep: async (p, lang) => {
     const later = p.getByRole('button', { name: lang === 'en' ? 'Not now' : 'Agora não' }).first()
     if (await later.count()) { await later.click(); await p.waitForTimeout(400) }
     await p.getByText(lang === 'en' ? 'Moment of euphoria' : 'Momento de euforia').first().click(); await p.waitForTimeout(600)
     await p.locator('textarea').fill(lang === 'en' ? 'A colleague used my name without hesitating today ✨' : 'Hoje uma colega chamou-me pelo nome certo sem hesitar ✨')
-    await p.getByRole('button', { name: lang === 'en' ? 'Save' : 'Guardar' }).click(); await p.waitForTimeout(900)
+    await p.getByRole('button', { name: lang === 'en' ? 'Save' : 'Guardar' }).click(); await p.waitForTimeout(4500) // espera que o aviso "guardado" desapareça
   }, pt: 'Diário e lembretes privados', en: 'A private journal and reminders', sub: { pt: 'Momentos de euforia, efeitos e fotos, cifrados no teu telemóvel.', en: 'Euphoria moments, effects and photos, encrypted on your phone.' } },
   { route: 'saude?tab=tratamento&sub=consultas', name: 'consultas', pt: 'Consultas e exames no mesmo sítio', en: 'Appointments and tests in one place', sub: { pt: 'Traz-os do calendário do telemóvel ou do SNS 24, sem sair do aparelho.', en: 'Bring them in from your phone calendar, without leaving your device.' } },
   { route: 'ajuda', pt: 'Ajuda num toque', en: 'Help in one tap', sub: { pt: 'SOS para pessoas de confiança, linhas de apoio e associações.', en: 'SOS to trusted contacts, helplines and organisations.' } },
   { route: 'privacidade', pt: 'Sem conta. Sem rastreio.', en: 'No account. No tracking.', sub: { pt: 'O que registas fica só no teu aparelho, cifrado.', en: 'What you record stays on your device, encrypted.' } },
 ]
 
-const sizes = { iphone: { w: 1290, h: 2796 }, android: { w: 1080, h: 1920 } }
+const sizes = { android: { w: 1080, h: 1920 } }
 
 async function onboard(p, lang) {
   await p.goto(APP)
@@ -70,25 +70,29 @@ async function frame(browser, shot, scene, lang, size) {
 
 const browser = await chromium.launch()
 for (const lang of ['pt', 'en']) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, colorScheme: 'dark', locale: lang === 'en' ? 'en-GB' : 'pt-PT' })
-  // Idioma e sem o convite "Instala a app" (que não faz sentido nas lojas).
-  await ctx.addInitScript(l => { try { localStorage.setItem('lang', l); localStorage.setItem('installNudge', String(Date.now())) } catch { /* */ } }, lang)
-  const p = await ctx.newPage()
-  await onboard(p, lang)
   await mkdir(`store/capturas/${lang}`, { recursive: true })
-  let i = 0
-  for (const scene of scenes) {
-    i++
-    await p.goto(APP + '#/' + scene.route)
-    await p.waitForTimeout(1500)
-    if (scene.prep) await scene.prep(p, lang)
-    await p.evaluate(() => scrollTo(0, 0))
-    const shot = await p.screenshot()
-    for (const [name, size] of Object.entries(sizes)) {
-      await writeFile(`store/capturas/${lang}/${name}-${String(i).padStart(2, '0')}-${scene.name ?? (scene.route.replace('/', '-') || 'hoje')}.png`, await frame(browser, shot, scene, lang, size))
+  // Android: ecrã da app (390×844) dentro de uma moldura com título.
+  // iPhone: só o ecrã real da app, em tamanho nativo de 6,9" (440×956 pontos @3x = 1320×2868),
+  // sem moldura nem textos de marketing (App Review, guideline 2.3.3, dez 2026).
+  for (const [device, viewport] of [['android', { width: 390, height: 844 }], ['iphone', { width: 440, height: 956 }]]) {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 3, colorScheme: 'dark', locale: lang === 'en' ? 'en-GB' : 'pt-PT' })
+    // Idioma e sem o convite "Instala a app" (que não faz sentido nas lojas).
+    await ctx.addInitScript(l => { try { localStorage.setItem('lang', l); localStorage.setItem('installNudge', String(Date.now())) } catch { /* */ } }, lang)
+    const p = await ctx.newPage()
+    await onboard(p, lang)
+    let i = 0
+    for (const scene of scenes) {
+      i++
+      await p.goto(APP + '#/' + scene.route)
+      await p.waitForTimeout(1500)
+      if (scene.prep) await scene.prep(p, lang)
+      await p.evaluate(() => scrollTo(0, 0))
+      const shot = await p.screenshot()
+      const file = `store/capturas/${lang}/${device}-${String(i).padStart(2, '0')}-${scene.name ?? (scene.route.replace('/', '-') || 'hoje')}.png`
+      await writeFile(file, device === 'iphone' ? shot : await frame(browser, shot, scene, lang, sizes.android))
     }
+    await ctx.close()
   }
-  await ctx.close()
 }
 await browser.close()
 console.log('Capturas prontas em store/capturas/')

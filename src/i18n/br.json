@@ -1631,5 +1631,7 @@
 "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.": "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.",
 "{0} algarismos, diferente do teu código": "{0} dígitos, diferente do seu código",
 "Cria lembretes para análises, consultas ou o que precisares.": "Crie lembretes para exames, consultas ou o que precisar.",
-"Ex.: análises ao sangue, consulta": "Ex.: exame de sangue, consulta"
+"Ex.: análises ao sangue, consulta": "Ex.: exame de sangue, consulta",
+"1 guardado": "1 salvo",
+"{0} guardados": "{0} salvos"
 }

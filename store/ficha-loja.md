@@ -1,7 +1,7 @@
 # Fichas da App Store e do Google Play (PT e EN)
 
 Copiar e colar no App Store Connect e na Play Console. Os limites de caracteres estão entre parênteses.
-Capturas (8 por língua, a 6.ª é "Consultas", nova em dezembro de 2026): `npm run capturas` gera-as em `store/capturas/<pt|en>/` (iphone-*.png 1290×2796, android-*.png 1080×1920); a cópia pronta está na pasta partilhada do projeto, em app-trans/lojas/capturas/.
+Capturas (8 por língua, a 6.ª é "Consultas", nova em dezembro de 2026): `npm run capturas` gera-as em `store/capturas/<pt|en>/` (iphone-*.png 1320×2868, só o ecrã real da app, sem molduras nem títulos (pedido da Apple, guideline 2.3.3), android-*.png 1080×1920); a cópia pronta está na pasta partilhada do projeto, em app-trans/lojas/capturas/.
 Gráficos do Google Play em `store/graficos/` (ícone 512×512 e imagem de destaque 1024×500).
 
 ## Endereços (iguais nas duas lojas)

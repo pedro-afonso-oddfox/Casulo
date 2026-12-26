@@ -92,7 +92,7 @@ e envia para o TestFlight, e preenche a ficha da versão. Não precisa de Xcode 
 2. Actions › App Store › Run workflow. "enviar_build" e "preencher_ficha" podem correr juntos ou à parte.
 3. Cada envio cria um certificado de distribuição temporário e revoga-o no fim (as apps enviadas não são afetadas).
 4. Os textos estão em `ios/fastlane/metadata/<pt-PT|en-US>/` e as capturas em `ios/fastlane/screenshots/`
-   (JPEG 1290×2796, a partir de `npm run capturas`). Ao mudar `store/ficha-loja.md`, mudar também aqui.
+   (JPEG 1320×2868, só o ecrã real da app, a partir de `npm run capturas`). Ao mudar `store/ficha-loja.md`, mudar também aqui.
 5. Fica à mão no App Store Connect, uma vez: Privacidade da app, classificação etária, preço e
    disponibilidade. Depois disso, "enviar_para_revisao" escolhe o build mais recente e envia para a
    revisão; com "publicar_logo" a app sai na loja mal seja aprovada.

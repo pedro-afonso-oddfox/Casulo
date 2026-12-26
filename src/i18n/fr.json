@@ -2714,5 +2714,7 @@
 "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.": "{0} Encore {1} essai(s) erroné(s) et tout est effacé de cet appareil.",
 "{0} algarismos, diferente do teu código": "{0} chiffres, différent de ton code",
 "Cria lembretes para análises, consultas ou o que precisares.": "Crée des rappels pour tes analyses, tes rendez-vous ou ce dont tu as besoin.",
-"Ex.: análises ao sangue, consulta": "Ex. : prise de sang, rendez-vous"
+"Ex.: análises ao sangue, consulta": "Ex. : prise de sang, rendez-vous",
+"1 guardado": "1 enregistré",
+"{0} guardados": "{0} enregistrés"
 }
