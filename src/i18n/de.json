@@ -2986,5 +2986,7 @@
 "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.": "{0} Noch {1} falsche(r) Versuch(e), dann wird alles auf diesem Gerät gelöscht.",
 "{0} algarismos, diferente do teu código": "{0} Ziffern, anders als dein Code",
 "Cria lembretes para análises, consultas ou o que precisares.": "Erstelle Erinnerungen für Laborwerte, Termine oder was du brauchst.",
-"Ex.: análises ao sangue, consulta": "Z. B.: Blutabnahme, Termin"
+"Ex.: análises ao sangue, consulta": "Z. B.: Blutabnahme, Termin",
+"1 guardado": "1 gespeichert",
+"{0} guardados": "{0} gespeichert"
 }

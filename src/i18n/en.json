@@ -2986,5 +2986,7 @@
 "{0} Mais {1} tentativa(s) errada(s) e tudo é apagado deste aparelho.": "{0} {1} more wrong attempt(s) and everything is erased from this device.",
 "{0} algarismos, diferente do teu código": "{0} digits, different from your code",
 "Cria lembretes para análises, consultas ou o que precisares.": "Create reminders for tests, appointments or anything you need.",
-"Ex.: análises ao sangue, consulta": "E.g.: blood test, appointment"
+"Ex.: análises ao sangue, consulta": "E.g.: blood test, appointment",
+"1 guardado": "1 saved",
+"{0} guardados": "{0} saved"
 }
